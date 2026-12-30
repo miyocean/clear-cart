@@ -15,25 +15,33 @@
   .tab.active { border-bottom-color: #3b82f6; color: #3b82f6; }
   .panel { display: none; padding: 0.75rem; }
   .panel.active { display: block; }
-  .controls { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; margin-bottom: 0.75rem; }
+  .controls { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; margin-bottom: 0.75rem; align-items: center; }
   button, .file-label { background: #3b82f6; color: white; border: none; padding: 0.6rem 1rem; border-radius: 8px; cursor: pointer; }
-  button:disabled { background: #475569; }
+  button:disabled { background: #475569; cursor: not-allowed; }
   .file-label { display: inline-block; }
   input[type=file] { display: none; }
-  input[type=text] { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 0.5rem; border-radius: 6px; width: 100%; max-width: 300px; }
-  #video, #preview { width: 100%; max-height: 30vh; background: #000; display: block; border-radius: 8px; }
-  #results, #contribList { display: grid; gap: 0.5rem; }
+  input[type=text] { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 0.5rem; border-radius: 6px; width: 100%; max-width: 280px; }
+  #video { width: 100%; max-height: 40vh; background: #000; border-radius: 8px; }
+  #preview { display: block; max-width: 100%; max-height: 40vh; height: auto; object-fit: contain; background: #000; border-radius: 8px; margin: 0 auto; }
+  #results, #contribList { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
   .card { background: #1e293b; border-radius: 8px; padding: 0.75rem; border-left: 4px solid #64748b; }
+  .card.safe { border-left-color: #22c55e; }
+  .card.unsafe { border-left-color: #ef4444; }
   .name { font-weight: 600; }
   .meta { color: #94a3b8; font-size: 0.8rem; }
-  .status-bar { text-align: center; padding: 0.5rem; color: #94a3b8; font-size: 0.85rem; }
+  .status { font-weight: 700; font-size: 0.85rem; }
+  .status.safe { color: #22c55e; }
+  .status.unsafe { color: #ef4444; }
   .note { background: #1e293b; padding: 0.75rem; margin: 0.75rem; border-radius: 8px; font-size: 0.8rem; color: #94a3b8; }
+  .status-bar { text-align: center; padding: 0.5rem; color: #94a3b8; font-size: 0.85rem; }
+  .thumb { max-width: 100%; max-height: 100px; object-fit: contain; border-radius: 4px; margin-top: 0.25rem; }
+  .saved { color: #22c55e; font-weight: 600; }
 </style>
 </head>
 <body>
 <header>
   <h1>ClearCart</h1>
-  <div class="sub">Local product index</div>
+  <div class="sub">Aisle scanner • Allergen check</div>
 </header>
 
 <div class="tabs">
@@ -60,71 +68,18 @@
     </label>
     <button id="saveContrib" disabled>Save Contribution</button>
   </div>
-  <img id="preview">
+  <img id="preview" alt="">
   <div id="contribStatus" class="status-bar"></div>
   <div id="contribList"></div>
 </div>
 
 <div class="note">
-  Contributions are stored on this device only.
+  Contributions are stored in this browser. Photos are saved as data and persist after refresh.
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
 <script>
-let model = null;
-let index = [];
-let scanning = false;
-let stream = null;
-let contributions = JSON.parse(localStorage.getItem("clearcart_contrib") || "[]");
-
-async function loadModel() {
-  if (model) return;
-  model = await mobilenet.load({ version: 2, alpha: 0.35 });
-}
-
-async function embed(img) {
-  const tensor = tf.browser.fromPixels(img);
-  const emb = model.infer(tensor, true);
-  const vec = await emb.data();
-  tensor.dispose();
-  emb.dispose();
-  return Array.from(vec);
-}
-
-function cosine(a, b) {
-  let dot = 0, na = 0, nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-8);
-}
-
-function match(vec, k = 3) {
-  return index.map(p => ({ ...p, score: cosine(vec, p.vec || []) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, k);
-}
-
-async function processFrame() {
-  if (!scanning || !index.length) return;
-  const video = document.getElementById("video");
-  if (video.readyState < 2) return;
-  const canvas = document.createElement("canvas");
-  canvas.width = 224; canvas.height = 224;
-  canvas.getContext("2d").drawImage(video, 0, 0, 224, 224);
-  try {
-    const vec = await embed(canvas);
-    const top = match(vec);
-    document.getElementById("results").innerHTML = top.map(p => `
-      <div class="card">
-        <div class="name">${p.name || "Unknown"}</div>
-        <div class="meta">${(p.score*100).toFixed(1)}% match</div>
-      </div>`).join("");
-  } catch (e) {}
-}
+let contributions = [];
+try { contributions = JSON.parse(localStorage.getItem("clearcart_contrib") || "[]"); } catch(e) {}
 
 document.querySelectorAll(".tab").forEach(t => {
   t.onclick = () => {
@@ -135,55 +90,69 @@ document.querySelectorAll(".tab").forEach(t => {
   };
 });
 
+// Scan tab (camera only for now)
 document.getElementById("startBtn").onclick = async () => {
   try {
-    await loadModel();
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
     document.getElementById("video").srcObject = stream;
     document.getElementById("startBtn").disabled = true;
     document.getElementById("stopBtn").disabled = false;
-    scanning = true;
-    document.getElementById("status").textContent = index.length ? "Scanning…" : "No index loaded";
-    const loop = async () => { while (scanning) { await processFrame(); await new Promise(r => setTimeout(r, 1000)); } };
-    loop();
-  } catch (e) { alert("Camera required"); }
+    document.getElementById("status").textContent = "Camera on";
+  } catch (e) {
+    document.getElementById("status").textContent = "Camera blocked";
+  }
 };
 
 document.getElementById("stopBtn").onclick = () => {
-  scanning = false;
-  if (stream) stream.getTracks().forEach(t => t.stop());
-  document.getElementById("video").srcObject = null;
+  const video = document.getElementById("video");
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+  }
   document.getElementById("startBtn").disabled = false;
   document.getElementById("stopBtn").disabled = true;
   document.getElementById("status").textContent = "Stopped";
 };
+
+// Contribute tab
+let pendingDataUrl = null;
 
 document.getElementById("aislePhoto").onchange = (e) => {
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
-    document.getElementById("preview").src = reader.result;
+    pendingDataUrl = reader.result;
+    document.getElementById("preview").src = pendingDataUrl;
     document.getElementById("saveContrib").disabled = false;
-    document.getElementById("contribStatus").textContent = "Photo ready. Enter store name and save.";
+    document.getElementById("contribStatus").textContent = "Photo ready. Enter store name and tap Save.";
   };
   reader.readAsDataURL(file);
 };
 
 document.getElementById("saveContrib").onclick = () => {
-  const store = document.getElementById("storeName").value.trim() || "Unknown Store";
-  const img = document.getElementById("preview").src;
-  if (!img || img === window.location.href) return;
-  contributions.push({
+  const store = document.getElementById("storeName").value.trim();
+  if (!store) {
+    document.getElementById("contribStatus").textContent = "Enter a store name first.";
+    return;
+  }
+  if (!pendingDataUrl) {
+    document.getElementById("contribStatus").textContent = "Take or choose a photo first.";
+    return;
+  }
+  const entry = {
     id: Date.now(),
     store,
-    image: img,
+    image: pendingDataUrl,
     timestamp: new Date().toISOString()
-  });
+  };
+  contributions.push(entry);
   localStorage.setItem("clearcart_contrib", JSON.stringify(contributions));
-  document.getElementById("contribStatus").textContent = `Saved for ${store}. Total: ${contributions.length}`;
-  renderContrib();
+  document.getElementById("contribStatus").innerHTML = `<span class="saved">Saved.</span> ${contributions.length} contribution${contributions.length === 1 ? "" : "s"} for ${store}.`;
   document.getElementById("saveContrib").disabled = true;
+  pendingDataUrl = null;
+  document.getElementById("aislePhoto").value = "";
+  renderContrib();
 };
 
 function renderContrib() {
@@ -191,9 +160,9 @@ function renderContrib() {
     <div class="card">
       <div class="name">${c.store}</div>
       <div class="meta">${new Date(c.timestamp).toLocaleString()}</div>
-      <img src="${c.image}" style="max-width:100%;max-height:80px;border-radius:4px;margin-top:0.25rem;">
+      <img src="${c.image}" class="thumb" alt="">
     </div>
-  `).join("");
+  `).join("") || "<div class='meta'>No contributions yet.</div>";
 }
 
 renderContrib();
