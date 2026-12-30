@@ -79,15 +79,10 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const SUPABASE_URL = "https://bwfjbohzrgoabqgyilxa.supabase.co";
-const SUPABASE_KEY = "sb_publishable_fa5GNRPubk4L-HRkDsZUtg_LFYSlhZO";
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
- supabase.from("stores").select("id, name").then(({ data, error }) => {
-  alert("data: " + JSON.stringify(data) + "\nerror: " + JSON.stringify(error));
-});
- </script>
+  alert("supabase loaded: " + typeof window.supabase);
+</script>
  <script>
  async function loadStores() {
   const { data, error } = await supabase.from("stores").select("id, name").order("name");
