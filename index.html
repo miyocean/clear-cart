@@ -20,7 +20,7 @@
   button:disabled { background: #475569; }
   .file-label { display: inline-block; }
   input[type=file] { display: none; }
-  input[type=text] { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 0.5rem; border-radius: 6px; width: 100%; max-width: 300px; }
+  input[type=text], select { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 0.5rem; border-radius: 6px; max-width: 300px; }
   #video, #preview { width: 100%; max-height: 30vh; background: #000; display: block; border-radius: 8px; }
   #results, #contribList { display: grid; gap: 0.5rem; }
   .card { background: #1e293b; border-radius: 8px; padding: 0.75rem; border-left: 4px solid #64748b; }
@@ -60,7 +60,7 @@
 
 <div id="contribute" class="panel">
   <div class="controls">
-    <select id="storeSelect" style="background:#1e293b;border:1px solid #334155;color:#e2e8f0;padding:0.5rem;border-radius:6px;max-width:300px;">
+    <select id="storeSelect">
       <option value="">Select store</option>
     </select>
     <label class="file-label">
@@ -75,28 +75,14 @@
 </div>
 
 <div class="note">
-  Enter a store name and Load Store before scanning. Contributions are saved to the shared database.
+  Select a store, photograph an aisle, and save. Contributions go to the shared database.
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-  alert("supabase loaded: " + typeof window.supabase);
-</script>
- <script>
- async function loadStores() {
-  const { data, error } = await supabase.from("stores").select("id, name").order("name");
-  const sel = document.getElementById("storeSelect");
-  if (error || !data) return;
-  data.forEach(s => {
-    const opt = document.createElement("option");
-    opt.value = s.id;
-    opt.textContent = s.name;
-    sel.appendChild(opt);
-  });
-}
-
-loadStores();
+const SUPABASE_URL = "https://bwfjbohzrgoabqgyilxa.supabase.co/rest/v1/";
+const SUPABASE_KEY = "sb_publishable_fa5GNRPubk4L-HRkDsZUtg_LFYSlhZO";
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
@@ -174,6 +160,20 @@ document.querySelectorAll(".tab").forEach(t => {
   };
 });
 
+async function loadStores() {
+  const { data, error } = await supabase.from("stores").select("id, name").order("name");
+  const sel = document.getElementById("storeSelect");
+  if (error || !data || !sel) return;
+  data.forEach(s => {
+    const opt = document.createElement("option");
+    opt.value = s.id;
+    opt.textContent = s.name;
+    sel.appendChild(opt);
+  });
+}
+
+loadStores();
+
 document.getElementById("loadBtn").onclick = async () => {
   const storeId = document.getElementById("scanStore").value.trim();
   if (!storeId) return;
@@ -217,15 +217,15 @@ document.getElementById("aislePhoto").onchange = (e) => {
   const url = URL.createObjectURL(file);
   document.getElementById("preview").src = url;
   document.getElementById("saveContrib").disabled = false;
-  document.getElementById("contribStatus").textContent = "Photo ready. Enter store name and save.";
+  document.getElementById("contribStatus").textContent = "Photo ready. Select store and save.";
 };
 
 document.getElementById("saveContrib").onclick = async () => {
-  const store = document.getElementById("storeName").value.trim() || "Unknown Store";
+  const storeId = document.getElementById("storeSelect").value;
   const file = document.getElementById("aislePhoto").files[0];
-  if (!file) return;
+  if (!storeId || !file) return;
 
-  const path = `${store}/${Date.now()}.jpg`;
+  const path = `${storeId}/${Date.now()}.jpg`;
   const { data: up, error: upErr } = await supabase.storage.from("aisle-photos").upload(path, file);
   if (upErr) {
     document.getElementById("contribStatus").textContent = "Upload failed: " + upErr.message;
@@ -233,14 +233,14 @@ document.getElementById("saveContrib").onclick = async () => {
   }
 
   const { error } = await supabase.from("products").insert({
-    store_id: store,
+    store_id: storeId,
     name: "Aisle contribution",
     image_url: up.path
   });
 
   document.getElementById("contribStatus").textContent = error
     ? "Save failed: " + error.message
-    : `Saved for ${store}`;
+    : "Saved";
   document.getElementById("saveContrib").disabled = true;
 };
 </script>
