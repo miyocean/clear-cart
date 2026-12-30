@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const supabase = window.supabase.createClient(
+  "https://bwfjbohzrgoabqgyilxa.supabase.co",
+  "sb_publishable_fa5GNRPubk4L-HRkDsZUtg_LFYSlhZO"
+);
+supabase.from("stores").select("id, name").then(({ data, error }) => {
+  document.body.innerText = JSON.stringify({ data, error }, null, 2);
+});
+</script>
+</body>
+</html>
+</html>
