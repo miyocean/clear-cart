@@ -61,10 +61,17 @@
   Point the camera at packaged products; top matches appear with allergen status.
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = "https://bwfjbohzrgoabqgyilxa.supabase.co/rest/v1/";
+const SUPABASE_KEY = "sb_publishable_fa5GNRPubk4L-HRkDsZUtg_LFYSlhZO";
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
 <script>
 const TARGET = ["peanuts", "tree_nuts", "sesame", "shellfish"];
+...
 let model = null;
 let index = [];          // {code, name, brand, allergens, traces, image, vec}
 let scanning = false;
