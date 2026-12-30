@@ -75,7 +75,7 @@
 
 <div class="note">
   Contributions are stored in this browser. Photos are saved as data and persist after refresh.
-  <div id="version" style="margin-top:0.5rem;color:#64748b;">v3</div>
+  <div id="version" style="margin-top:0.5rem;color:#64748b;">v4</div>
 </div>
 
 <script>
@@ -121,17 +121,25 @@ let pendingDataUrl = null;
 document.getElementById("aislePhoto").onchange = (e) => {
   const file = e.target.files[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    pendingDataUrl = reader.result;
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const maxW = 800;
+    const scale = Math.min(1, maxW / img.width);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    pendingDataUrl = canvas.toDataURL("image/jpeg", 0.6);
     document.getElementById("preview").src = pendingDataUrl;
     document.getElementById("saveContrib").disabled = false;
-    document.getElementById("contribStatus").textContent = "Photo ready. Enter store name and tap Save.";
+    document.getElementById("contribStatus").textContent = "Photo ready (" + Math.round(pendingDataUrl.length/1024) + " KB). Enter store name and tap Save.";
   };
-  reader.onerror = () => {
-    document.getElementById("contribStatus").textContent = "Failed to read photo.";
+  img.onerror = () => {
+    document.getElementById("contribStatus").textContent = "Failed to load photo.";
   };
-  reader.readAsDataURL(file);
+  img.src = url;
 };
 
 document.getElementById("saveContrib").onclick = () => {
