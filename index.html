@@ -24,21 +24,16 @@
   #video, #preview { width: 100%; max-height: 30vh; background: #000; display: block; border-radius: 8px; }
   #results, #contribList { display: grid; gap: 0.5rem; }
   .card { background: #1e293b; border-radius: 8px; padding: 0.75rem; border-left: 4px solid #64748b; }
-  .card.safe { border-left-color: #22c55e; }
-  .card.unsafe { border-left-color: #ef4444; }
   .name { font-weight: 600; }
   .meta { color: #94a3b8; font-size: 0.8rem; }
-  .status { font-weight: 700; font-size: 0.85rem; }
-  .status.safe { color: #22c55e; }
-  .status.unsafe { color: #ef4444; }
-  .note { background: #1e293b; padding: 0.75rem; margin: 0.75rem; border-radius: 8px; font-size: 0.8rem; color: #94a3b8; }
   .status-bar { text-align: center; padding: 0.5rem; color: #94a3b8; font-size: 0.85rem; }
+  .note { background: #1e293b; padding: 0.75rem; margin: 0.75rem; border-radius: 8px; font-size: 0.8rem; color: #94a3b8; }
 </style>
 </head>
 <body>
 <header>
   <h1>ClearCart</h1>
-  <div class="sub">Crowdsourced product index • Any US grocery store</div>
+  <div class="sub">Local product index</div>
 </header>
 
 <div class="tabs">
@@ -48,8 +43,6 @@
 
 <div id="scan" class="panel active">
   <div class="controls">
-    <input type="text" id="scanStore" placeholder="Store name">
-    <button id="loadBtn">Load Store</button>
     <button id="startBtn">Start Scan</button>
     <button id="stopBtn" disabled>Stop</button>
   </div>
@@ -73,28 +66,17 @@
 </div>
 
 <div class="note">
-  Enter a store name and Load Store before scanning. Contributions are saved to the shared database.
+  Contributions are stored on this device only.
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script>
-const SUPABASE_URL = "https://bwfjbohzrgoabqgyilxa.supabase.co";
-const SUPABASE_KEY = "sb_publishable_fa5GNRPubk4L-HRkDsZUtg_LFYSlhZO";
-const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-</script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
 <script>
-const TARGET = ["peanuts", "tree_nuts", "sesame", "shellfish"];
 let model = null;
 let index = [];
 let scanning = false;
 let stream = null;
-
-function isSafe(p) {
-  const all = [...(p.allergens || []), ...(p.traces || [])];
-  return !TARGET.some(t => all.includes(t));
-}
+let contributions = JSON.parse(localStorage.getItem("clearcart_contrib") || "[]");
 
 async function loadModel() {
   if (model) return;
@@ -136,16 +118,11 @@ async function processFrame() {
   try {
     const vec = await embed(canvas);
     const top = match(vec);
-    document.getElementById("results").innerHTML = top.map(p => {
-      const safe = isSafe(p);
-      const cls = safe ? "safe" : "unsafe";
-      return `<div class="card ${cls}">
+    document.getElementById("results").innerHTML = top.map(p => `
+      <div class="card">
         <div class="name">${p.name || "Unknown"}</div>
-        <div class="meta">${p.brand || ""} • ${p.store_id || ""}</div>
-        <div class="status ${cls}">${safe ? "Allergen-free" : "Contains target allergen"}</div>
         <div class="meta">${(p.score*100).toFixed(1)}% match</div>
-      </div>`;
-    }).join("");
+      </div>`).join("");
   } catch (e) {}
 }
 
@@ -157,20 +134,6 @@ document.querySelectorAll(".tab").forEach(t => {
     document.getElementById(t.dataset.tab).classList.add("active");
   };
 });
-
-document.getElementById("loadBtn").onclick = async () => {
-  const storeId = document.getElementById("scanStore").value.trim();
-  if (!storeId) return;
-  const { data, error } = await supabase.from("products").select("*").eq("store_id", storeId);
-  if (error) {
-    document.getElementById("status").textContent = "Load failed";
-    return;
-  }
-  index = data || [];
-  document.getElementById("status").textContent = index.length
-    ? `Loaded ${index.length} products for ${storeId}`
-    : "No products for this store yet";
-};
 
 document.getElementById("startBtn").onclick = async () => {
   try {
@@ -204,29 +167,18 @@ document.getElementById("aislePhoto").onchange = (e) => {
   document.getElementById("contribStatus").textContent = "Photo ready. Enter store name and save.";
 };
 
-document.getElementById("saveContrib").onclick = async () => {
+document.getElementById("saveContrib").onclick = () => {
   const store = document.getElementById("storeName").value.trim() || "Unknown Store";
-  const file = document.getElementById("aislePhoto").files[0];
-  if (!file) return;
-
-  const path = `${store}/${Date.now()}.jpg`;
-  const { data: up, error: upErr } = await supabase.storage.from("aisle-photos").upload(path, file);
-  if (upErr) {
-    document.getElementById("contribStatus").textContent = "Upload failed: " + upErr.message;
-    return;
-  }
-
-  const { error } = await supabase.from("products").insert({
-    store_id: store,
-    name: "Aisle contribution",
-    image_url: up.path
+  const img = document.getElementById("preview").src;
+  if (!img) return;
+  contributions.push({
+    id: Date.now(),
+    store,
+    image: img,
+    timestamp: new Date().toISOString()
   });
-
-  document.getElementById("contribStatus").textContent = error
-    ? "Save failed: " + error.message
-    : `Saved for ${store}`;
+  localStorage.setItem("clearcart_contrib", JSON.stringify(contributions));
+  document.getElementById("contribStatus").textContent = `Saved for ${store}. Total: ${contributions.length}`;
+  renderContrib();
   document.getElementById("saveContrib").disabled = true;
-};
-</script>
-</body>
 </html>
