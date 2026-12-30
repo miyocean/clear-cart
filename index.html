@@ -66,7 +66,7 @@
       Photograph Aisle
       <input type="file" id="aislePhoto" accept="image/*" capture="environment">
     </label>
-    <button id="saveContrib" disabled>Save Contribution</button>
+    <button id="saveContrib">Save Contribution</button>
   </div>
   <img id="preview" alt="">
   <div id="contribStatus" class="status-bar"></div>
@@ -75,6 +75,7 @@
 
 <div class="note">
   Contributions are stored in this browser. Photos are saved as data and persist after refresh.
+  <div id="version" style="margin-top:0.5rem;color:#64748b;">v3</div>
 </div>
 
 <script>
@@ -127,17 +128,21 @@ document.getElementById("aislePhoto").onchange = (e) => {
     document.getElementById("saveContrib").disabled = false;
     document.getElementById("contribStatus").textContent = "Photo ready. Enter store name and tap Save.";
   };
+  reader.onerror = () => {
+    document.getElementById("contribStatus").textContent = "Failed to read photo.";
+  };
   reader.readAsDataURL(file);
 };
 
 document.getElementById("saveContrib").onclick = () => {
+  document.getElementById("contribStatus").textContent = "Saving…";
   const store = document.getElementById("storeName").value.trim();
   if (!store) {
     document.getElementById("contribStatus").textContent = "Enter a store name first.";
     return;
   }
   if (!pendingDataUrl) {
-    document.getElementById("contribStatus").textContent = "Take or choose a photo first.";
+    document.getElementById("contribStatus").textContent = "No photo loaded. Take or choose one first.";
     return;
   }
   const entry = {
@@ -146,13 +151,18 @@ document.getElementById("saveContrib").onclick = () => {
     image: pendingDataUrl,
     timestamp: new Date().toISOString()
   };
-  contributions.push(entry);
-  localStorage.setItem("clearcart_contrib", JSON.stringify(contributions));
-  document.getElementById("contribStatus").innerHTML = `<span class="saved">Saved.</span> ${contributions.length} contribution${contributions.length === 1 ? "" : "s"} for ${store}.`;
-  document.getElementById("saveContrib").disabled = true;
-  pendingDataUrl = null;
-  document.getElementById("aislePhoto").value = "";
-  renderContrib();
+  try {
+    contributions.push(entry);
+    localStorage.setItem("clearcart_contrib", JSON.stringify(contributions));
+    document.getElementById("contribStatus").textContent = "Saved. Total: " + contributions.length;
+    document.getElementById("saveContrib").disabled = true;
+    pendingDataUrl = null;
+    document.getElementById("aislePhoto").value = "";
+    renderContrib();
+  } catch (err) {
+    contributions.pop();
+    document.getElementById("contribStatus").textContent = "Save failed: " + (err.message || err);
+  }
 };
 
 function renderContrib() {
