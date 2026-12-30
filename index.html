@@ -1,16 +1,232 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ClearCart</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+  header { background: #1e293b; padding: 0.75rem; text-align: center; }
+  h1 { margin: 0; font-size: 1.2rem; }
+  .sub { color: #94a3b8; font-size: 0.8rem; }
+  .tabs { display: flex; background: #1e293b; }
+  .tab { flex: 1; padding: 0.75rem; text-align: center; cursor: pointer; border-bottom: 2px solid transparent; }
+  .tab.active { border-bottom-color: #3b82f6; color: #3b82f6; }
+  .panel { display: none; padding: 0.75rem; }
+  .panel.active { display: block; }
+  .controls { display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center; margin-bottom: 0.75rem; }
+  button, .file-label { background: #3b82f6; color: white; border: none; padding: 0.6rem 1rem; border-radius: 8px; cursor: pointer; }
+  button:disabled { background: #475569; }
+  .file-label { display: inline-block; }
+  input[type=file] { display: none; }
+  input[type=text] { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 0.5rem; border-radius: 6px; width: 100%; max-width: 300px; }
+  #video, #preview { width: 100%; max-height: 30vh; background: #000; display: block; border-radius: 8px; }
+  #results, #contribList { display: grid; gap: 0.5rem; }
+  .card { background: #1e293b; border-radius: 8px; padding: 0.75rem; border-left: 4px solid #64748b; }
+  .card.safe { border-left-color: #22c55e; }
+  .card.unsafe { border-left-color: #ef4444; }
+  .name { font-weight: 600; }
+  .meta { color: #94a3b8; font-size: 0.8rem; }
+  .status { font-weight: 700; font-size: 0.85rem; }
+  .status.safe { color: #22c55e; }
+  .status.unsafe { color: #ef4444; }
+  .note { background: #1e293b; padding: 0.75rem; margin: 0.75rem; border-radius: 8px; font-size: 0.8rem; color: #94a3b8; }
+  .status-bar { text-align: center; padding: 0.5rem; color: #94a3b8; font-size: 0.85rem; }
+</style>
+</head>
 <body>
+<header>
+  <h1>ClearCart</h1>
+  <div class="sub">Crowdsourced product index • Any US grocery store</div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" data-tab="scan">Scan</div>
+  <div class="tab" data-tab="contribute">Contribute</div>
+</div>
+
+<div id="scan" class="panel active">
+  <div class="controls">
+    <input type="text" id="scanStore" placeholder="Store name">
+    <button id="loadBtn">Load Store</button>
+    <button id="startBtn">Start Scan</button>
+    <button id="stopBtn" disabled>Stop</button>
+  </div>
+  <video id="video" autoplay playsinline muted></video>
+  <div id="status" class="status-bar">Ready</div>
+  <div id="results"></div>
+</div>
+
+<div id="contribute" class="panel">
+  <div class="controls">
+    <input type="text" id="storeName" placeholder="Store name">
+    <label class="file-label">
+      Photograph Aisle
+      <input type="file" id="aislePhoto" accept="image/*" capture="environment">
+    </label>
+    <button id="saveContrib" disabled>Save Contribution</button>
+  </div>
+  <img id="preview">
+  <div id="contribStatus" class="status-bar"></div>
+  <div id="contribList"></div>
+</div>
+
+<div class="note">
+  Enter a store name and Load Store before scanning. Contributions are saved to the shared database.
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-const supabase = window.supabase.createClient(
-  "https://bwfjbohzrgoabqgyilxa.supabase.co",
-  "sb_publishable_fa5GNRPubk4L-HRkDsZUtg_LFYSlhZO"
-);
-supabase.from("stores").select("id, name").then(({ data, error }) => {
-  document.body.innerText = JSON.stringify({ data, error }, null, 2);
+const SUPABASE_URL = "https://bwfjbohzrgoabqgyilxa.supabase.co";
+const SUPABASE_KEY = "sb_publishable_fa5GNRPubk4L-HRkDsZUtg_LFYSlhZO";
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+<script>
+const TARGET = ["peanuts", "tree_nuts", "sesame", "shellfish"];
+let model = null;
+let index = [];
+let scanning = false;
+let stream = null;
+
+function isSafe(p) {
+  const all = [...(p.allergens || []), ...(p.traces || [])];
+  return !TARGET.some(t => all.includes(t));
+}
+
+async function loadModel() {
+  if (model) return;
+  model = await mobilenet.load({ version: 2, alpha: 0.35 });
+}
+
+async function embed(img) {
+  const tensor = tf.browser.fromPixels(img);
+  const emb = model.infer(tensor, true);
+  const vec = await emb.data();
+  tensor.dispose();
+  emb.dispose();
+  return Array.from(vec);
+}
+
+function cosine(a, b) {
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  return dot / (Math.sqrt(na) * Math.sqrt(nb) + 1e-8);
+}
+
+function match(vec, k = 3) {
+  return index.map(p => ({ ...p, score: cosine(vec, p.vec || []) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, k);
+}
+
+async function processFrame() {
+  if (!scanning || !index.length) return;
+  const video = document.getElementById("video");
+  if (video.readyState < 2) return;
+  const canvas = document.createElement("canvas");
+  canvas.width = 224; canvas.height = 224;
+  canvas.getContext("2d").drawImage(video, 0, 0, 224, 224);
+  try {
+    const vec = await embed(canvas);
+    const top = match(vec);
+    document.getElementById("results").innerHTML = top.map(p => {
+      const safe = isSafe(p);
+      const cls = safe ? "safe" : "unsafe";
+      return `<div class="card ${cls}">
+        <div class="name">${p.name || "Unknown"}</div>
+        <div class="meta">${p.brand || ""} • ${p.store_id || ""}</div>
+        <div class="status ${cls}">${safe ? "Allergen-free" : "Contains target allergen"}</div>
+        <div class="meta">${(p.score*100).toFixed(1)}% match</div>
+      </div>`;
+    }).join("");
+  } catch (e) {}
+}
+
+document.querySelectorAll(".tab").forEach(t => {
+  t.onclick = () => {
+    document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(x => x.classList.remove("active"));
+    t.classList.add("active");
+    document.getElementById(t.dataset.tab).classList.add("active");
+  };
 });
+
+document.getElementById("loadBtn").onclick = async () => {
+  const storeId = document.getElementById("scanStore").value.trim();
+  if (!storeId) return;
+  const { data, error } = await supabase.from("products").select("*").eq("store_id", storeId);
+  if (error) {
+    document.getElementById("status").textContent = "Load failed";
+    return;
+  }
+  index = data || [];
+  document.getElementById("status").textContent = index.length
+    ? `Loaded ${index.length} products for ${storeId}`
+    : "No products for this store yet";
+};
+
+document.getElementById("startBtn").onclick = async () => {
+  try {
+    await loadModel();
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+    document.getElementById("video").srcObject = stream;
+    document.getElementById("startBtn").disabled = true;
+    document.getElementById("stopBtn").disabled = false;
+    scanning = true;
+    document.getElementById("status").textContent = index.length ? "Scanning…" : "No index loaded";
+    const loop = async () => { while (scanning) { await processFrame(); await new Promise(r => setTimeout(r, 1000)); } };
+    loop();
+  } catch (e) { alert("Camera required"); }
+};
+
+document.getElementById("stopBtn").onclick = () => {
+  scanning = false;
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  document.getElementById("video").srcObject = null;
+  document.getElementById("startBtn").disabled = false;
+  document.getElementById("stopBtn").disabled = true;
+  document.getElementById("status").textContent = "Stopped";
+};
+
+document.getElementById("aislePhoto").onchange = (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  document.getElementById("preview").src = url;
+  document.getElementById("saveContrib").disabled = false;
+  document.getElementById("contribStatus").textContent = "Photo ready. Enter store name and save.";
+};
+
+document.getElementById("saveContrib").onclick = async () => {
+  const store = document.getElementById("storeName").value.trim() || "Unknown Store";
+  const file = document.getElementById("aislePhoto").files[0];
+  if (!file) return;
+
+  const path = `${store}/${Date.now()}.jpg`;
+  const { data: up, error: upErr } = await supabase.storage.from("aisle-photos").upload(path, file);
+  if (upErr) {
+    document.getElementById("contribStatus").textContent = "Upload failed: " + upErr.message;
+    return;
+  }
+
+  const { error } = await supabase.from("products").insert({
+    store_id: store,
+    name: "Aisle contribution",
+    image_url: up.path
+  });
+
+  document.getElementById("contribStatus").textContent = error
+    ? "Save failed: " + error.message
+    : `Saved for ${store}`;
+  document.getElementById("saveContrib").disabled = true;
+};
 </script>
 </body>
-</html>
 </html>
