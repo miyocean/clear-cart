@@ -161,16 +161,19 @@ document.getElementById("stopBtn").onclick = () => {
 document.getElementById("aislePhoto").onchange = (e) => {
   const file = e.target.files[0];
   if (!file) return;
-  const url = URL.createObjectURL(file);
-  document.getElementById("preview").src = url;
-  document.getElementById("saveContrib").disabled = false;
-  document.getElementById("contribStatus").textContent = "Photo ready. Enter store name and save.";
+  const reader = new FileReader();
+  reader.onload = () => {
+    document.getElementById("preview").src = reader.result;
+    document.getElementById("saveContrib").disabled = false;
+    document.getElementById("contribStatus").textContent = "Photo ready. Enter store name and save.";
+  };
+  reader.readAsDataURL(file);
 };
 
 document.getElementById("saveContrib").onclick = () => {
   const store = document.getElementById("storeName").value.trim() || "Unknown Store";
   const img = document.getElementById("preview").src;
-  if (!img) return;
+  if (!img || img === window.location.href) return;
   contributions.push({
     id: Date.now(),
     store,
@@ -181,4 +184,19 @@ document.getElementById("saveContrib").onclick = () => {
   document.getElementById("contribStatus").textContent = `Saved for ${store}. Total: ${contributions.length}`;
   renderContrib();
   document.getElementById("saveContrib").disabled = true;
+};
+
+function renderContrib() {
+  document.getElementById("contribList").innerHTML = contributions.slice().reverse().map(c => `
+    <div class="card">
+      <div class="name">${c.store}</div>
+      <div class="meta">${new Date(c.timestamp).toLocaleString()}</div>
+      <img src="${c.image}" style="max-width:100%;max-height:80px;border-radius:4px;margin-top:0.25rem;">
+    </div>
+  `).join("");
+}
+
+renderContrib();
+</script>
+</body>
 </html>
