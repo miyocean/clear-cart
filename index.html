@@ -162,6 +162,7 @@ document.querySelectorAll(".tab").forEach(t => {
 
 async function loadStores() {
   const { data, error } = await supabase.from("stores").select("id, name").order("name");
+ alert(JSON.stringify({ data, error }));
   const sel = document.getElementById("storeSelect");
   if (error || !data || !sel) return;
   data.forEach(s => {
