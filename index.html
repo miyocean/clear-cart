@@ -78,7 +78,7 @@ document.getElementById("aislePhoto").onchange = (e) => {
   const url = URL.createObjectURL(file);
   img.onload = () => {
     URL.revokeObjectURL(url);
-    const maxW = 800;
+    const maxW = 400;
     const scale = Math.min(1, maxW / img.width);
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(img.width * scale);
