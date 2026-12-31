@@ -193,16 +193,22 @@ $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
 
 // ---------- boot ----------
 (async()=>{
-  // camera first — never waits on models
-  startCamera().catch(e => bar.textContent = '⚠ camera: ' + e.message);
-  // models in parallel — scanner degrades gracefully if they're missing
+  const state = { camera:'starting', models:'loading…' };
+  const paint = () => bar.textContent = `camera: ${state.camera} · models: ${state.models}`;
+
+  startCamera()
+    .then(() => { state.camera = 'live'; paint(); })
+    .catch(e => { state.camera = '✗ ' + e.name + ': ' + (e.message||'').slice(0,60); paint(); });
+
   loadModels()
-    .then(() => bar.textContent = `models ready · ${catalog.items.length} SKUs · ${backend}`)
-    .catch(e => { console.error(e);
-                  bar.textContent = '⚠ models missing — camera + UI live, detection offline'; });
-  setInterval(detect, CFG.detectMs);     // these all no-op safely until models arrive
+    .then(() => { state.models = `ready · ${catalog.items.length} SKUs · ${backend}`; paint(); })
+    .catch(e => { console.error(e); state.models = '✗ missing (404 expected until baked)'; paint(); });
+
+  setInterval(detect, CFG.detectMs);
   setInterval(identify, 400);
   setInterval(barcodePass, 900);
   render();
+  paint();
 })();
+
 
