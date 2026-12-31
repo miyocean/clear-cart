@@ -21,9 +21,8 @@
   .file-label { display: inline-block; }
   input[type=file] { display: none; }
   input[type=text] { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: 0.5rem; border-radius: 6px; width: 100%; max-width: 280px; }
-  #video { width: 100%; max-height: 40vh; background: #000; border-radius: 8px; }
   #preview { display: block; max-width: 100%; max-height: 40vh; height: auto; object-fit: contain; background: #000; border-radius: 8px; margin: 0 auto; }
-  #results, #contribList { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
+  #results { display: grid; gap: 0.5rem; margin-top: 0.75rem; }
   .card { background: #1e293b; border-radius: 8px; padding: 0.75rem; border-left: 4px solid #64748b; }
   .card.safe { border-left-color: #22c55e; }
   .card.unsafe { border-left-color: #ef4444; }
@@ -34,88 +33,42 @@
   .status.unsafe { color: #ef4444; }
   .note { background: #1e293b; padding: 0.75rem; margin: 0.75rem; border-radius: 8px; font-size: 0.8rem; color: #94a3b8; }
   .status-bar { text-align: center; padding: 0.5rem; color: #94a3b8; font-size: 0.85rem; }
-  .thumb { max-width: 100%; max-height: 100px; object-fit: contain; border-radius: 4px; margin-top: 0.25rem; }
-  .saved { color: #22c55e; font-weight: 600; }
 </style>
 </head>
 <body>
 <header>
   <h1>ClearCart</h1>
-  <div class="sub">Aisle scanner • Allergen check</div>
+  <div class="sub">Aisle scanner</div>
 </header>
 
 <div class="tabs">
   <div class="tab active" data-tab="scan">Scan</div>
-  <div class="tab" data-tab="contribute">Contribute</div>
 </div>
 
 <div id="scan" class="panel active">
-  <div class="controls">
-    <button id="startBtn">Start Scan</button>
-    <button id="stopBtn" disabled>Stop</button>
-  </div>
-  <video id="video" autoplay playsinline muted></video>
-  <div id="status" class="status-bar">Ready</div>
-  <div id="results"></div>
-</div>
-
-<div id="contribute" class="panel">
   <div class="controls">
     <input type="text" id="storeName" placeholder="Store name">
     <label class="file-label">
       Photograph Aisle
       <input type="file" id="aislePhoto" accept="image/*" capture="environment">
     </label>
-    <button id="saveContrib">Save Contribution</button>
+    <button id="lookupBtn" disabled>Look Up</button>
   </div>
   <img id="preview" alt="">
-  <div id="contribStatus" class="status-bar"></div>
-  <div id="contribList"></div>
+  <div id="status" class="status-bar"></div>
+  <div id="results"></div>
 </div>
 
 <div class="note">
-  Contributions are stored in this browser. Photos are saved as data and persist after refresh.
-  <div id="version" style="margin-top:0.5rem;color:#64748b;">v4</div>
+  Photo is sent to the function for OCR and allergen lookup.
+  <div style="margin-top:0.5rem;color:#64748b;">v5</div>
 </div>
 
 <script>
-let contributions = [];
-try { contributions = JSON.parse(localStorage.getItem("clearcart_contrib") || "[]"); } catch(e) {}
+const SUPABASE_URL = "bwfjbohzrgoabqgyilxa";
+const SUPABASE_KEY = "sb_publishable_fa5GNRPubk4L-HRkDsZUtg_LFYSlhZO";
+const TARGET = ["peanuts", "tree_nuts", "sesame", "shellfish", "en:peanuts", "en:nuts", "en:sesame-seeds", "en:crustaceans", "en:molluscs"];
 
-document.querySelectorAll(".tab").forEach(t => {
-  t.onclick = () => {
-    document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
-    document.querySelectorAll(".panel").forEach(x => x.classList.remove("active"));
-    t.classList.add("active");
-    document.getElementById(t.dataset.tab).classList.add("active");
-  };
-});
-
-// Scan tab (camera only for now)
-document.getElementById("startBtn").onclick = async () => {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-    document.getElementById("video").srcObject = stream;
-    document.getElementById("startBtn").disabled = true;
-    document.getElementById("stopBtn").disabled = false;
-    document.getElementById("status").textContent = "Camera on";
-  } catch (e) {
-    document.getElementById("status").textContent = "Camera blocked";
-  }
-};
-
-document.getElementById("stopBtn").onclick = () => {
-  const video = document.getElementById("video");
-  if (video.srcObject) {
-    video.srcObject.getTracks().forEach(t => t.stop());
-    video.srcObject = null;
-  }
-  document.getElementById("startBtn").disabled = false;
-  document.getElementById("stopBtn").disabled = true;
-  document.getElementById("status").textContent = "Stopped";
-};
-
-// Contribute tab
 let pendingDataUrl = null;
 
 document.getElementById("aislePhoto").onchange = (e) => {
@@ -133,57 +86,53 @@ document.getElementById("aislePhoto").onchange = (e) => {
     canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
     pendingDataUrl = canvas.toDataURL("image/jpeg", 0.6);
     document.getElementById("preview").src = pendingDataUrl;
-    document.getElementById("saveContrib").disabled = false;
-    document.getElementById("contribStatus").textContent = "Photo ready (" + Math.round(pendingDataUrl.length/1024) + " KB). Enter store name and tap Save.";
-  };
-  img.onerror = () => {
-    document.getElementById("contribStatus").textContent = "Failed to load photo.";
+    document.getElementById("lookupBtn").disabled = false;
+    document.getElementById("status").textContent = "Photo ready. Tap Look Up.";
   };
   img.src = url;
 };
 
-document.getElementById("saveContrib").onclick = () => {
-  document.getElementById("contribStatus").textContent = "Saving…";
-  const store = document.getElementById("storeName").value.trim();
-  if (!store) {
-    document.getElementById("contribStatus").textContent = "Enter a store name first.";
-    return;
-  }
-  if (!pendingDataUrl) {
-    document.getElementById("contribStatus").textContent = "No photo loaded. Take or choose one first.";
-    return;
-  }
-  const entry = {
-    id: Date.now(),
-    store,
-    image: pendingDataUrl,
-    timestamp: new Date().toISOString()
-  };
+document.getElementById("lookupBtn").onclick = async () => {
+  if (!pendingDataUrl) return;
+  document.getElementById("status").textContent = "Looking up…";
+  document.getElementById("lookupBtn").disabled = true;
   try {
-    contributions.push(entry);
-    localStorage.setItem("clearcart_contrib", JSON.stringify(contributions));
-    document.getElementById("contribStatus").textContent = "Saved. Total: " + contributions.length;
-    document.getElementById("saveContrib").disabled = true;
-    pendingDataUrl = null;
-    document.getElementById("aislePhoto").value = "";
-    renderContrib();
+    const res = await fetch(SUPABASE_URL + "/functions/v1/ocr-lookup", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + SUPABASE_KEY
+      },
+      body: JSON.stringify({ image: pendingDataUrl })
+    });
+    const data = await res.json();
+    if (data.error) {
+      document.getElementById("status").textContent = "Error: " + data.error;
+      return;
+    }
+    document.getElementById("status").textContent = data.text ? "OCR done" : "No text found";
+    const results = document.getElementById("results");
+    results.innerHTML = "";
+    (data.matches || []).forEach(p => {
+      const all = [...(p.allergens || []), ...(p.traces || [])];
+      const unsafe = TARGET.some(t => all.includes(t));
+      const card = document.createElement("div");
+      card.className = "card " + (unsafe ? "unsafe" : "safe");
+      card.innerHTML = `
+        <div class="name">${p.name}</div>
+        <div class="meta">${p.brand}</div>
+        <div class="status ${unsafe ? "unsafe" : "safe"}">${unsafe ? "Contains target allergen" : "No target allergen found"}</div>
+      `;
+      results.appendChild(card);
+    });
+    if (!(data.matches || []).length) {
+      results.innerHTML = "<div class='meta'>No matches</div>";
+    }
   } catch (err) {
-    contributions.pop();
-    document.getElementById("contribStatus").textContent = "Save failed: " + (err.message || err);
+    document.getElementById("status").textContent = "Request failed: " + err.message;
   }
+  document.getElementById("lookupBtn").disabled = false;
 };
-
-function renderContrib() {
-  document.getElementById("contribList").innerHTML = contributions.slice().reverse().map(c => `
-    <div class="card">
-      <div class="name">${c.store}</div>
-      <div class="meta">${new Date(c.timestamp).toLocaleString()}</div>
-      <img src="${c.image}" class="thumb" alt="">
-    </div>
-  `).join("") || "<div class='meta'>No contributions yet.</div>";
-}
-
-renderContrib();
 </script>
 </body>
 </html>
