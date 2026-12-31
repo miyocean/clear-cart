@@ -193,11 +193,16 @@ $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
 
 // ---------- boot ----------
 (async()=>{
-  await loadModels(); bar.textContent='models loaded · starting camera…';
-  await startCamera();
-  setInterval(detect, CFG.detectMs);
+  // camera first — never waits on models
+  startCamera().catch(e => bar.textContent = '⚠ camera: ' + e.message);
+  // models in parallel — scanner degrades gracefully if they're missing
+  loadModels()
+    .then(() => bar.textContent = `models ready · ${catalog.items.length} SKUs · ${backend}`)
+    .catch(e => { console.error(e);
+                  bar.textContent = '⚠ models missing — camera + UI live, detection offline'; });
+  setInterval(detect, CFG.detectMs);     // these all no-op safely until models arrive
   setInterval(identify, 400);
   setInterval(barcodePass, 900);
   render();
-  bar.textContent=`ready · ${catalog.items.length} SKUs · ${backend}`;
 })();
+
