@@ -1,8 +1,7 @@
 // scanner.js — camera → YOLOv8 detect → track → CLIP identify → allergen chips
-import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js';
+
 import { maybeCapture } from './capture-queue.js';
 
-ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/';
 
 const CFG = {
   detectMs: 250, conf: 0.35, nmsIou: 0.45, size: 640,
