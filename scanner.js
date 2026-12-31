@@ -138,7 +138,7 @@ let bd=null;
 if('BarcodeDetector' in window)
   bd=new BarcodeDetector({formats:['ean_13','upc_a','upc_e','ean_8']});
 async function barcodePass(){
-  if(!bd) return;
+if(!bd || !catalog) return;
   try{ const codes=await bd.detect(video);
     for(const c of codes){
       const item=catalog.items.find(i=>i.barcode===c.rawValue);
