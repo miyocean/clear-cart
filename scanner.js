@@ -27,10 +27,10 @@ async function loadModels(){
   backend = det.inputNames.length? (navigator.gpu?'webgpu':'wasm') : '?';
   const r = await fetch('./catalog.json'); catalog = await r.json();
   // unpack embeddings → one big Float32 matrix (all L2-normalized at bake time)
-  catalog.mat = new Float32Array(catalog.items.length*512);
+  catalog.mat = new Float32Array(catalog.items.length*1024);
   catalog.items.forEach((it,i)=>{
     const f=new Float32Array(Uint8Array.from(atob(it.emb),c=>c.charCodeAt(0)).buffer);
-    catalog.mat.set(f,i*512);
+    catalog.mat.set(f,i*1024);
   });
 }
 
@@ -105,7 +105,7 @@ async function identify(){
     const e=await embedCrop(t.box);
     let bi=-1,bv=-1;
     for(let i=0;i<catalog.items.length;i++){ let d=0;
-      for(let k=0;k<512;k++) d+=e[k]*catalog.mat[i*512+k];
+      for(let k=0;k<1024;k++) d+=e[k]*catalog.mat[i*1024+k];
       if(d>bv){bv=d;bi=i;} }
     stats.tries++; stats.ms=performance.now()-t0;
     if(bv>=CFG.clipThresh){ t.ident={...catalog.items[bi], sim:bv, unknown:false}; stats.ok++;
@@ -124,8 +124,8 @@ async function embedCrop(box){
     x[224*224+p]  =(d[i+1]/255-MEAN[1])/STD[1];
     x[2*224*224+p]=(d[i+2]/255-MEAN[2])/STD[2]; }
   const out=(await clip.run({pixel_values:new ort.Tensor('float32',x,[1,3,224,224])}))[clip.outputNames[0]];
-  const e=out.data; let n=0; for(let k=0;k<512;k++) n+=e[k]*e[k];
-  n=Math.sqrt(n); for(let k=0;k<512;k++) e[k]/=n; return e;   // L2 normalize
+  const e=out.data; let n=0; for(let k=0;k<1024;k++) n+=e[k]*e[k];
+  n=Math.sqrt(n); for(let k=0;k<1024;k++) e[k]/=n; return e;   // L2 normalize
 }
 function capture(t){
   if(!app.consentOn) return;
