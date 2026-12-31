@@ -1,0 +1,204 @@
+// scanner.js — camera → YOLOv8 detect → track → CLIP identify → allergen chips
+import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/ort.min.js';
+import { maybeCapture } from './capture-queue.js';
+
+ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.19.2/dist/';
+
+const CFG = {
+  detectMs: 250, conf: 0.35, nmsIou: 0.45, size: 640,
+  minHits: 2, trackIou: 0.30, lostMs: 1200,
+  clipThresh: 0.80,       // ⚠ THE tuning knob — see kitchen test
+  retryMs: 1500,
+  STORE_ID: 'REPLACE-WITH-UUID-FROM-STORES-INSERT',
+};
+const MEAN=[0.48145466,0.4578275,0.40821073], STD=[0.26862954,0.26130258,0.27577711];
+
+const $=id=>document.getElementById(id);
+const video=$('cam'), canvas=$('overlay'), ctx2d=canvas.getContext('2d'), bar=$('bar');
+const profile={peanut:true,treenut:true,sesame:true,shell:true};
+const app={consentOn:false, deviceId:localStorage.getItem('cc.device')||crypto.randomUUID()};
+localStorage.setItem('cc.device',app.deviceId);
+let det=null, clip=null, catalog=null, tracks=[], nextId=1, stats={tries:0,ok:0,ms:0}, backend='?';
+
+// ---------- models ----------
+async function loadModels(){
+  const ep = (navigator.gpu)?['webgpu','wasm']:['wasm'];
+  det  = await ort.InferenceSession.create('./detector.onnx',{executionProviders:ep});
+  clip = await ort.InferenceSession.create('./clip_image.onnx',{executionProviders:ep});
+  backend = det.inputNames.length? (navigator.gpu?'webgpu':'wasm') : '?';
+  const r = await fetch('./catalog.json'); catalog = await r.json();
+  // unpack embeddings → one big Float32 matrix (all L2-normalized at bake time)
+  catalog.mat = new Float32Array(catalog.items.length*512);
+  catalog.items.forEach((it,i)=>{
+    const f=new Float32Array(Uint8Array.from(atob(it.emb),c=>c.charCodeAt(0)).buffer);
+    catalog.mat.set(f,i*512);
+  });
+}
+
+// ---------- camera ----------
+async function startCamera(){
+  const s = await navigator.mediaDevices.getUserMedia(
+    {video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
+  video.srcObject = s; await video.play();
+  canvas.width=video.videoWidth; canvas.height=video.videoHeight;
+}
+
+// ---------- detection ----------
+function letterbox(){ // video → 640×640 canvas, returns transform
+  const vw=video.videoWidth, vh=video.videoHeight, s=Math.min(640/vw,640/vh);
+  const dw=vw*s, dh=vh*s, ox=(640-dw)/2, oy=(640-dh)/2;
+  const c=document.createElement('canvas'); c.width=c.height=640;
+  c.getContext('2d').drawImage(video,ox,oy,dw,dh);
+  return {c, s, ox, oy};
+}
+async function detect(){
+  if(!det || video.readyState<2) return;
+  const {c,s,ox,oy}=letterbox();
+  const d=c.getContext('2d').getImageData(0,0,640,640).data;
+  const x=new Float32Array(3*640*640);
+  for(let i=0,p=0;i<d.length;i+=4,p++){ x[p]=d[i]/255; x[640*640+p]=d[i+1]/255; x[2*640*640+p]=d[i+2]/255; }
+  const out=(await det.run({images:new ort.Tensor('float32',x,[1,3,640,640])}))[det.outputNames[0]];
+  trackStep(decodeYolo(out,s,ox,oy));
+}
+function decodeYolo(t,s,ox,oy){ // ⚠ assumes [1,5,8400] (cx,cy,w,h,score). If your export is
+  const dim=t.dims;            //   transposed, swap the index math here.
+  let D=t.data, stride=dim[2], off=(k,i)=> D[k*stride+i];
+  const cands=[];
+  for(let i=0;i<stride;i++){
+    const sc=off(4,i); if(sc<CFG.conf) continue;
+    cands.push({x:(off(0,i)-off(2,i)/2-ox)/s, y:(off(1,i)-off(3,i)/2-oy)/s,
+                w:off(2,i)/s, h:off(3,i)/s, sc});
+  }
+  cands.sort((a,b)=>b.sc-a.sc);
+  const keep=[];
+  for(const c of cands){ if(keep.every(k=>iou(k,c)<CFG.nmsIou)) keep.push(c); if(keep.length>60) break; }
+  return keep;
+}
+const iou=(a,b)=>{ const x1=Math.max(a.x,b.x),y1=Math.max(a.y,b.y),
+  x2=Math.min(a.x+a.w,b.x+b.w),y2=Math.min(a.y+a.h,b.y+b.h);
+  const inter=Math.max(0,x2-x1)*Math.max(0,y2-y1);
+  return inter/(a.w*a.h+b.w*b.h-inter); };
+
+// ---------- tracking ----------
+function trackStep(boxes){
+  const now=performance.now();
+  for(const t of tracks) t.matched=false;
+  for(const b of boxes){
+    let best=null,bi=-1;
+    tracks.forEach((t,i)=>{ if(t.matched) return; const v=iou(t.box,b);
+      if(v>CFG.trackIou && (!best||v>best.v)) best={v:t}, bi=i; });
+    if(best){ const t=tracks[bi]; t.box=b; t.matched=true; t.lastSeen=now; t.hits++; }
+    else tracks.push({id:nextId++, box:b, hits:1, matched:true, lastSeen:now,
+                      ident:null, lastTry:0, captures:0, lastCapture:0});
+  }
+  tracks=tracks.filter(t=>now-t.lastSeen<CFG.lostMs);
+}
+
+// ---------- identification (slow loop, one at a time) ----------
+async function identify(){
+  const now=performance.now();
+  const t=tracks.find(t=>t.hits>=CFG.minHits && !t.ident && now-t.lastTry>CFG.retryMs)
+         || tracks.find(t=>t.ident?.unknown && now-t.lastTry>CFG.retryMs);
+  if(!t || !clip) return;
+  t.lastTry=now;
+  const t0=performance.now();
+  try{
+    const e=await embedCrop(t.box);
+    let bi=-1,bv=-1;
+    for(let i=0;i<catalog.items.length;i++){ let d=0;
+      for(let k=0;k<512;k++) d+=e[k]*catalog.mat[i*512+k];
+      if(d>bv){bv=d;bi=i;} }
+    stats.tries++; stats.ms=performance.now()-t0;
+    if(bv>=CFG.clipThresh){ t.ident={...catalog.items[bi], sim:bv, unknown:false}; stats.ok++;
+      capture(t); }
+    else { t.ident={unknown:true, sim:bv}; }
+    bar.textContent=`${backend} · id ${stats.ok}/${stats.tries} @ ${stats.ms|0}ms · top sim ${bv.toFixed(3)}`;
+  }catch(err){ console.warn('ident failed',err); }
+}
+async function embedCrop(box){
+  const c=document.createElement('canvas'); c.width=c.height=224;
+  c.getContext('2d').drawImage(video, box.x,box.y,box.w,box.h, 0,0,224,224);
+  const d=c.getContext('2d').getImageData(0,0,224,224).data;
+  const x=new Float32Array(3*224*224);
+  for(let i=0,p=0;i<d.length;i+=4,p++){
+    x[p]          =(d[i]  /255-MEAN[0])/STD[0];
+    x[224*224+p]  =(d[i+1]/255-MEAN[1])/STD[1];
+    x[2*224*224+p]=(d[i+2]/255-MEAN[2])/STD[2]; }
+  const out=(await clip.run({pixel_values:new ort.Tensor('float32',x,[1,3,224,224])}))[clip.outputNames[0]];
+  const e=out.data; let n=0; for(let k=0;k<512;k++) n+=e[k]*e[k];
+  n=Math.sqrt(n); for(let k=0;k<512;k++) e[k]/=n; return e;   // L2 normalize
+}
+function capture(t){
+  if(!app.consentOn) return;
+  maybeCapture(t,{video, storeId:CFG.STORE_ID, aisle:$('aisle').value||null,
+    consentOn:true, deviceId:app.deviceId, consentTier:'open'});
+}
+
+// ---------- barcode (utility mode, parallel) ----------
+let bd=null;
+if('BarcodeDetector' in window)
+  bd=new BarcodeDetector({formats:['ean_13','upc_a','upc_e','ean_8']});
+async function barcodePass(){
+  if(!bd) return;
+  try{ const codes=await bd.detect(video);
+    for(const c of codes){
+      const item=catalog.items.find(i=>i.barcode===c.rawValue);
+      const px=c.cornerPoints[0].x, py=c.cornerPoints[0].y;
+      const t=tracks.find(t=>px>=t.box.x&&px<=t.box.x+t.box.w&&py>=t.box.y&&py<=t.box.y+t.box.h);
+      if(item&&t){ t.ident={...item,sim:1,exact:true,unknown:false}; capture(t); }
+      else if(t){ t.barcode=c.rawValue; capture(t); }   // ground truth even if not in catalog
+    } }catch(e){}
+}
+
+// ---------- render ----------
+function chipColor(st){ // st = states {peanut,treenut,sesame,shellfish} values free/contains/unknown
+  if(!st) return '#616161';
+  const keys=[['peanut','peanut'],['treenut','treeNut'],['sesame','sesame'],['shell','shellfish']];
+  let red=false, gray=false;
+  for(const [p,k] of keys){ if(!profile[p]) continue;
+    if(st[k]==='contains') red=true; else if(st[k]!=='free') gray=true; }
+  return red?'#c62828':(gray?'#616161':'#2e7d32');
+}
+function render(){
+  requestAnimationFrame(render);
+  if(!video.videoWidth) return;
+  ctx2d.clearRect(0,0,canvas.width,canvas.height);
+  const n=tracks.length; let greens=0;
+  for(const t of tracks){
+    if(t.hits<CFG.minHits) continue;
+    const col=t.ident?.unknown?'#616161':chipColor(t.ident?.states);
+    if(col==='#2e7d32') greens++;
+    ctx2d.strokeStyle=col; ctx2d.lineWidth=3;
+    ctx2d.strokeRect(t.box.x,t.box.y,t.box.w,t.box.h);
+    const label=t.ident?.exact? '✓ '+(t.ident.name||'').slice(0,22)
+               : t.ident?.unknown? '?'
+               : (t.ident?.name||'').slice(0,22)+(t.ident?` (${t.ident.sim.toFixed(2)})`:'');
+    ctx2d.font='600 15px system-ui'; const w=ctx2d.measureText(label).width+14;
+    ctx2d.fillStyle=col; roundRect(t.box.x,t.box.y-24,w,22,6); ctx2d.fill();
+    ctx2d.fillStyle='#fff'; ctx2d.fillText(label,t.box.x+7,t.box.y-8);
+    if(t.captures){ ctx2d.fillStyle='#ffd54f'; ctx2d.beginPath();
+      ctx2d.arc(t.box.x+t.box.w-8,t.box.y+8,5,0,7); ctx2d.fill(); }
+  }
+  bar.textContent+=` · ${n} tracks · ${greens} green`;
+}
+function roundRect(x,y,w,h,r){ ctx2d.beginPath(); ctx2d.moveTo(x+r,y);
+  ctx2d.arcTo(x+w,y,x+w,y+h,r); ctx2d.arcTo(x+w,y+h,x,y+h,r);
+  ctx2d.arcTo(x,y+h,x,y,r); ctx2d.arcTo(x,y,x+w,y,r); ctx2d.closePath(); }
+
+// ---------- UI ----------
+for(const a of ['peanut','treenut','sesame','shell']){
+  $('a_'+a).onclick=e=>{ profile[a]=!profile[a]; e.target.classList.toggle('on',profile[a]); }; }
+$('consent').onclick=e=>{ app.consentOn=!app.consentOn;
+  e.target.classList.toggle('on',app.consentOn);
+  e.target.textContent=`⬆ feed dataset: ${app.consentOn?'on':'off'}`; };
+
+// ---------- boot ----------
+(async()=>{
+  await loadModels(); bar.textContent='models loaded · starting camera…';
+  await startCamera();
+  setInterval(detect, CFG.detectMs);
+  setInterval(identify, 400);
+  setInterval(barcodePass, 900);
+  render();
+  bar.textContent=`ready · ${catalog.items.length} SKUs · ${backend}`;
+})();
