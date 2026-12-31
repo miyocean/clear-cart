@@ -68,10 +68,13 @@ ITEMS = [
 
 out=[]
 for it in ITEMS:
+    if not os.path.exists(it['image']):          # ← paste this as the first line
+        print(f'skip {it["id"]} — dropped, no verified image'); continue
     x = prep(Image.open(it['image']).convert('RGB')).unsqueeze(0)
     with torch.no_grad(): e = model.encode_image(x)
     e = torch.nn.functional.normalize(e, dim=-1)[0]
     it['emb'] = base64.b64encode(e.cpu().numpy().tobytes()).decode()
     it.pop('image'); out.append(it)
+
 json.dump({"model":"ViT-B-32/openai","items":out}, open('catalog.json','w'))
 print('baked', len(out), 'SKUs')
