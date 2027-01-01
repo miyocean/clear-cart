@@ -22,17 +22,20 @@ let det=null, clip=null, catalog=null, tracks=[], nextId=1, stats={tries:0,ok:0,
 // ---------- models ----------
 async function loadModels(){
   const ep = (navigator.gpu)?['webgpu','wasm']:['wasm'];
+  bar.textContent='models: detector…';
   det  = await ort.InferenceSession.create('./detector.onnx',{executionProviders:ep});
-clip = await ort.InferenceSession.create('./clip_image.onnx',{executionProviders:['wasm']});
-  backend = det.inputNames.length? (navigator.gpu?'webgpu':'wasm') : '?';
+  bar.textContent='models: clip…';
+  clip = await ort.InferenceSession.create('./clip_image.onnx',{executionProviders:['wasm']});
+  bar.textContent='models: catalog…';
   const r = await fetch('./catalog.json'); catalog = await r.json();
-  // unpack embeddings → one big Float32 matrix (all L2-normalized at bake time)
   catalog.mat = new Float32Array(catalog.items.length*1024);
   catalog.items.forEach((it,i)=>{
     const f=new Float32Array(Uint8Array.from(atob(it.emb),c=>c.charCodeAt(0)).buffer);
     catalog.mat.set(f,i*1024);
   });
+  backend = (navigator.gpu)?'webgpu':'wasm';
 }
+
 
 // ---------- camera ----------
 async function startCamera(){
