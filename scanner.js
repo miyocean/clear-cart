@@ -7,7 +7,8 @@ const CFG = {
   clipThresh: 0.84,   // green needs top sim ≥ this (provisional — calibrate from your numbers)
   marginGate: 0.05,   // AND top must beat 2nd-best by this gap (lookalike / false-green defense)
   retryMs: 1500,
-  STORE_ID: 'REPLACE-WITH-UUID-FROM-STORES-INSERT',
+UPLOAD_ENDPOINT: 'https://YOUR_PROJECT.supabase.co/functions/v1/upload-captures',
+UPLOAD_TOKEN: 'SAME-STRING-AS-SECRET',
 };
 const MEAN=[0.48145466,0.4578275,0.40821073], STD=[0.26862954,0.26130258,0.27577711];
 
@@ -25,9 +26,6 @@ function queuedRun(run){
   ortQueue = p.catch(()=>{});
   return p;
 }
-
-const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const storeOk = UUID_RE.test(CFG.STORE_ID);
 
 // ---------- models ----------
 async function loadModels(){
@@ -152,10 +150,25 @@ async function embedCrop(box){
   n=Math.sqrt(n); for(let k=0;k<1024;k++) e[k]/=n; return e;
 }
 function capture(t){
-  if(!app.consentOn || !storeOk) return;
-  maybeCapture(t,{video, storeId:CFG.STORE_ID, aisle:$('aisle').value||null,
+  if(!app.consentOn || !S.store) return;
+  maybeCapture(t,{video, storeId:S.store, aisle:$('aisle').value||null,
     consentOn:true, deviceId:app.deviceId, consentTier:'open'});
 }
+// ---------- store detect (GPS → nearest mapped store) ----------
+const S={ store:localStorage.getItem('cc.store')||null, stores:[] };
+function hav(a,b,c,d){ const R=6371000,r=x=>x*Math.PI/180;
+  const h=Math.sin(r(c-a)/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(r(d-b)/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h)); }
+async function initStores(){ const r=await fetch('./stores.json'); S.stores=(await r.json()).stores; paintStore(); }
+function locateStore(){ if(!navigator.geolocation||!S.stores.length) return;
+  navigator.geolocation.getCurrentPosition(p=>{ let best=null,bd=1e9;
+    for(const st of S.stores){ const d=hav(p.coords.latitude,p.coords.longitude,st.lat,st.lng);
+      if(d<bd){bd=d;best=st;} }
+    if(best&&bd<=200){ S.store=best.id; localStorage.setItem('cc.store',best.id); paintStore(); }
+  }, ()=>{}, {enableHighAccuracy:true, timeout:8000, maximumAge:30000}); }
+function paintStore(){ const st=S.stores.find(s=>s.id===S.store);
+  $('store').textContent=st?'📍 '+st.name.split('–')[0].trim():'📍 set store';
+  $('store').classList.toggle('on',!!st); }
 
 // ---------- barcode (native BarcodeDetector, or ZXing fallback) ----------
 function verdictOf(st){
@@ -261,3 +274,4 @@ $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
   render();
   paint();
 })();
+
