@@ -255,7 +255,8 @@ for(const a of ['peanut','treenut','sesame','shell']){
   $('a_'+a).onclick=e=>{ profile[a]=!profile[a]; e.target.classList.toggle('on',profile[a]); }; }
 $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
   e.target.classList.toggle('on',app.consentOn);
-  e.target.textContent=`⬆ feed dataset: ${app.consentOn?'on':'off'}`; };
+  e.target.textContent=`⬆ feed dataset: ${app.consentOn?'on':'off'}`;
+  if(app.consentOn && !S.store) locateStore(); };
 
 // ---------- boot ----------
 (async()=>{
