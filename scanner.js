@@ -157,21 +157,46 @@ function capture(t){
     consentOn:true, deviceId:app.deviceId, consentTier:'open'});
 }
 
-// ---------- barcode ----------
-let bd=null;
-if('BarcodeDetector' in window)
-  bd=new BarcodeDetector({formats:['ean_13','upc_a','upc_e','ean_8']});
-async function barcodePass(){
-  if(!bd || !catalog) return;
-  try{ const codes=await bd.detect(video);
-    for(const c of codes){
-      const item=catalog.items.find(i=>i.barcode===c.rawValue);
-      const px=c.cornerPoints[0].x, py=c.cornerPoints[0].y;
-      const t=tracks.find(t=>px>=t.box.x&&px<=t.box.x+t.box.w&&py>=t.box.y&&py<=t.box.y+t.box.h);
-      if(item&&t){ t.ident={...item,sim:1,exact:true,unknown:false}; capture(t); }
-      else if(t){ t.barcode=c.rawValue; capture(t); }
-    } }catch(e){}
+// ---------- barcode (native BarcodeDetector, or ZXing fallback) ----------
+function onBarcode(text, px, py){
+  if(!catalog) return;
+  const item=catalog.items.find(i=>String(i.barcode)===text);
+  let t=null;
+  if(px!=null){
+    t=tracks.find(t=>px>=t.box.x&&px<=t.box.x+t.box.w&&py>=t.box.y&&py<=t.box.y+t.box.h);
+    if(!t){ let best=1e18;
+      for(const k of tracks){ const cx=k.box.x+k.box.w/2, cy=k.box.y+k.box.h/2,
+        d=(px-cx)*(px-cx)+(py-cy)*(py-cy); if(d<best){best=d;t=k;} } }   // nearest box fallback
+  }
+  if(item&&t){ t.ident={...item,sim:1,exact:true,unknown:false}; capture(t); }
+  else if(t){ t.barcode=text; capture(t); }
 }
+async function startBarcode(){
+  try{
+    if('BarcodeDetector' in window){
+      const bd=new BarcodeDetector({formats:['ean_13','upc_a','upc_e','ean_8']});
+      setInterval(async ()=>{ if(!catalog) return;
+        try{ const codes=await bd.detect(video);
+          for(const c of codes) onBarcode(c.rawValue, c.cornerPoints[0].x, c.cornerPoints[0].y);
+        }catch(e){} }, 900);
+    } else if(window.ZXingBrowser){
+      const hints=new Map();
+      hints.set(ZXingBrowser.DecodeHintType.POSSIBLE_FORMATS,
+        [ZXingBrowser.BarcodeFormat.EAN_13, ZXingBrowser.BarcodeFormat.UPC_A,
+         ZXingBrowser.BarcodeFormat.UPC_E, ZXingBrowser.BarcodeFormat.EAN_8]);
+      const reader=new ZXingBrowser.BrowserMultiFormatReader(hints,{delayBetweenScanAttempts:150});
+      await reader.decodeFromVideoElement(video,(result,err,controls)=>{
+        if(!result) return;
+        const p=result.getResultPoints()[0];
+        onBarcode(result.text, p?p.x:null, p?p.y:null);
+      });
+      console.log('[barcode] zxing engine active');
+    } else {
+      console.warn('no barcode engine available on this device');
+    }
+  }catch(e){ console.warn('barcode engine failed',e); }
+}
+
 
 // ---------- render ----------
 function chipColor(st){
