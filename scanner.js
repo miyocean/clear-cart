@@ -25,13 +25,6 @@ function queuedRun(run){
   ortQueue = p.catch(()=>{});
   return p;
 }
-// ORT-web allows only ONE run() in flight per page — serialize all inference
-let ortQueue = Promise.resolve();
-function queuedRun(run){
-  const p = ortQueue.then(run, run);
-  ortQueue = p.catch(()=>{});
-  return p;
-}
 // ---------- models ----------
 async function loadModels(){
   const ep = (navigator.gpu)?['webgpu','wasm']:['wasm'];
