@@ -48,7 +48,7 @@ export async function maybeCapture(track,ctx){
   console.log('[capture]',rec.barcode||rec.skuGuess,'queued');
 }
 
-export async function flush(endpoint,token){
+export async function flush(endpoint,token,anonKey){
   if(!navigator.onLine || !endpoint) return;
   let batch;
   while((batch=await takeBatch(5)).length){
@@ -56,7 +56,8 @@ export async function flush(endpoint,token){
     for(const c of batch) body.push({...c,
       crop:c.crop?await toB64(c.crop):null, frame:c.frame?await toB64(c.frame):null});
     const res=await fetch(endpoint,{method:'POST',
-      headers:{'Content-Type':'application/json','x-upload-token':token||''},
+      headers:{'Content-Type':'application/json','x-upload-token':token||'',
+                'Authorization':'Bearer '+(anonKey||'')},
       body:JSON.stringify({captures:body})});
     if(!res.ok){ console.warn('[flush] failed',res.status); return; }
     await deleteKeys(batch.map(c=>c.id));
