@@ -25,8 +25,15 @@ async function frameWebP(video,maxW=1280){ const s=Math.min(1,maxW/video.videoWi
   c.getContext('2d').drawImage(video,0,0,c.width,c.height);
   return await new Promise(r=>c.toBlob(r,'image/webp',0.8)); }
 
+const recentBarcodes = new Map();   // barcode → last capture time (dedupe)
 export async function maybeCapture(track,ctx){
   if(!ctx.consentOn || !ctx.storeId) return;
+  const bc = track.barcode || track.ident?.barcode;
+  if(bc){
+    if(Date.now()-(recentBarcodes.get(bc)||0) < 60000) return;   // 1/min per barcode
+    recentBarcodes.set(bc, Date.now());
+  }
+
   if(track.captures>=PER_TRACK_LIMIT) return;
   if(Date.now()-(track.lastCapture||0)<COOLDOWN_MS) return;
   const rec={ id:crypto.randomUUID(), storeId:ctx.storeId, aisle:ctx.aisle||null,
