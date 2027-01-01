@@ -108,6 +108,7 @@ async function identify(){
     const t = tracks.find(t=>t.hits>=CFG.minHits && !t.ident && now-t.lastTry>CFG.retryMs)
             || tracks.find(t=>t.ident?.unknown && now-t.lastTry>CFG.retryMs);
     if(!t) return;
+        bar.textContent='identifying…';
     t.lastTry=now;
     const t0=performance.now();
     const e=await embedCrop(t.box);
