@@ -158,19 +158,26 @@ function capture(t){
 }
 
 // ---------- barcode (native BarcodeDetector, or ZXing fallback) ----------
+function verdictOf(st){
+  if(!st) return 'unknown';
+  const keys=[['peanut','peanut'],['treenut','treeNut'],['sesame','sesame'],['shell','shellfish']];
+  let red=false, gray=false;
+  for(const [p,k] of keys){ if(!profile[p]) continue;
+    if(st[k]==='contains') red=true; else if(st[k]!=='free') gray=true; }
+  return red?'⚠ CONTAINS your allergens':(gray?'some UNKNOWN':'free of your allergens');
+}
 function onBarcode(text, px, py){
   if(!catalog) return;
   const item=catalog.items.find(i=>String(i.barcode)===text);
   let t=null;
-  if(px!=null){
+  if(px!=null)
     t=tracks.find(t=>px>=t.box.x&&px<=t.box.x+t.box.w&&py>=t.box.y&&py<=t.box.y+t.box.h);
-    if(!t){ let best=1e18;
-      for(const k of tracks){ const cx=k.box.x+k.box.w/2, cy=k.box.y+k.box.h/2,
-        d=(px-cx)*(px-cx)+(py-cy)*(py-cy); if(d<best){best=d;t=k;} } }   // nearest box fallback
-  }
-  if(item&&t){ t.ident={...item,sim:1,exact:true,unknown:false}; capture(t); }
-  else if(t){ t.barcode=text; capture(t); }
+  if(item&&t){ t.ident={...item,sim:1,exact:true,unknown:false}; capture(t); }   // inside a box → paint it
+  else if(item){ bar.textContent=`✓ ${item.name} · ${verdictOf(item.states)}`; } // no box → HUD readout
+  else if(t){ t.barcode=text; capture(t); }                                       // ground truth capture
+  else { bar.textContent=`barcode ${text} — not in catalog`; }
 }
+
 async function startBarcode(){
   try{
     if('BarcodeDetector' in window){
