@@ -1,5 +1,5 @@
 // scanner.js — camera → YOLOv8 detect → track → CLIP identify → allergen chips
-import { maybeCapture } from './capture-queue.js';
+import { maybeCapture, flush } from './capture-queue.js';
 
 const CFG = {
   detectMs: 250, conf: 0.35, nmsIou: 0.45, size: 640,
