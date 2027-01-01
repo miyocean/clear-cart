@@ -213,6 +213,7 @@ $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
   e.target.textContent=`⬆ feed dataset: ${app.consentOn?'on':'off'}`; };
 
 // ---------- boot ----------
+  bar.textContent = 'BarcodeDetector: ' + ('BarcodeDetector' in window);
 (async()=>{
   if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
   const state={ camera:'starting', models:'loading…' };
