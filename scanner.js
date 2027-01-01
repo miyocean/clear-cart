@@ -219,6 +219,7 @@ $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
 
 // ---------- boot ----------
 (async()=>{
+    if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
   const state = { camera:'starting', models:'loading…' };
   const paint = () => bar.textContent = `camera: ${state.camera} · models: ${state.models}`;
 
