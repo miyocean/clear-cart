@@ -50,15 +50,20 @@ function letterbox(){ // video → 640×640 canvas, returns transform
   c.getContext('2d').drawImage(video,ox,oy,dw,dh);
   return {c, s, ox, oy};
 }
+let detBusy = false;
 async function detect(){
-  if(!det || video.readyState<2) return;
-  const {c,s,ox,oy}=letterbox();
-  const d=c.getContext('2d').getImageData(0,0,640,640).data;
-  const x=new Float32Array(3*640*640);
-  for(let i=0,p=0;i<d.length;i+=4,p++){ x[p]=d[i]/255; x[640*640+p]=d[i+1]/255; x[2*640*640+p]=d[i+2]/255; }
-  const out=(await det.run({images:new ort.Tensor('float32',x,[1,3,640,640])}))[det.outputNames[0]];
-  trackStep(decodeYolo(out,s,ox,oy));
+  if(detBusy || !det || video.readyState<2) return;
+  detBusy = true;
+  try{
+    const {c,s,ox,oy}=letterbox();
+    const d=c.getContext('2d').getImageData(0,0,640,640).data;
+    const x=new Float32Array(3*640*640);
+    for(let i=0,p=0;i<d.length;i+=4,p++){ x[p]=d[i]/255; x[640*640+p]=d[i+1]/255; x[2*640*640+p]=d[i+2]/255; }
+    const out=(await det.run({images:new ort.Tensor('float32',x,[1,3,640,640])}))[det.outputNames[0]];
+    trackStep(decodeYolo(out,s,ox,oy));
+  } finally { detBusy = false; }
 }
+
 function decodeYolo(t,s,ox,oy){ // ⚠ assumes [1,5,8400] (cx,cy,w,h,score). If your export is
   const dim=t.dims;            //   transposed, swap the index math here.
   let D=t.data, stride=dim[2], off=(k,i)=> D[k*stride+i];
