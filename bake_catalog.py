@@ -1,14 +1,21 @@
 # pip install open_clip_torch torch pillow
-import base64, json, torch, open_clip
+import base64, json, os, torch, open_clip
 from PIL import Image
 from open_clip import create_model_and_transforms
 
-model, _, prep = create_model_and_transforms('ViT-B-32', pretrained='openai'); model.eval()
+model, _, prep = create_model_and_transforms('RN50', pretrained='openai'); model.eval()
 
 # browser-side encoder (must match bake exactly — same model, same normalization)
-torch.onnx.export(model.visual, torch.randn(1,3,224,224), 'clip_image.onnx',
+torch.onnx.export(model.visual, torch.randn(1,3,224,224), 'clip_fp32.onnx',
     input_names=['pixel_values'], output_names=['emb'],
     dynamic_axes={'pixel_values':{0:'batch'},'emb':{0:'batch'}})
+
+import onnx
+from onnxconverter_common import float16
+onnx.save_model(
+    float16.convert_float_to_float16(onnx.load('clip_fp32.onnx'), keep_io_types=True),
+    'clip_image.onnx')
+
 
 ITEMS = [
  # ---- Bay 1: baking (photo 1) ----
@@ -76,5 +83,6 @@ for it in ITEMS:
     it['emb'] = base64.b64encode(e.cpu().numpy().tobytes()).decode()
     it.pop('image'); out.append(it)
 
-json.dump({"model":"ViT-B-32/openai","items":out}, open('catalog.json','w'))
+dim = len(base64.b64decode(out[0]['emb'])) // 4
+json.dump({"model":"RN50/openai-fp16","dim":dim,"items":out}, open('catalog.json','w'))
 print('baked', len(out), 'SKUs')
