@@ -133,7 +133,7 @@ async function embedCrop(box){
     x[p]          =(d[i]  /255-MEAN[0])/STD[0];
     x[224*224+p]  =(d[i+1]/255-MEAN[1])/STD[1];
     x[2*224*224+p]=(d[i+2]/255-MEAN[2])/STD[2]; }
-  const out=(await clip.run({pixel_values:new ort.Tensor('float32',x,[1,3,224,224])}))[clip.outputNames[0]];
+  const out=(await clip.run({[clip.inputNames[0]]:new ort.Tensor('float32',x,[1,3,224,224])}))[clip.outputNames[0]];
   const e=out.data; let n=0; for(let k=0;k<1024;k++) n+=e[k]*e[k];
   n=Math.sqrt(n); for(let k=0;k<1024;k++) e[k]/=n; return e;   // L2 normalize
 }
