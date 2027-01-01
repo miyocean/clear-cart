@@ -189,7 +189,6 @@ function render(){
     if(t.captures){ ctx2d.fillStyle='#ffd54f'; ctx2d.beginPath();
       ctx2d.arc(t.box.x+t.box.w-8,t.box.y+8,5,0,7); ctx2d.fill(); }
   }
-  bar.textContent+=` · ${n} tracks · ${greens} green`;
 }
 function roundRect(x,y,w,h,r){ ctx2d.beginPath(); ctx2d.moveTo(x+r,y);
   ctx2d.arcTo(x+w,y,x+w,y+h,r); ctx2d.arcTo(x+w,y+h,x,y+h,r);
