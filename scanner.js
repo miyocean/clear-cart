@@ -186,7 +186,13 @@ function onBarcode(text, px, py){
   if(px!=null)
     t=tracks.find(t=>px>=t.box.x&&px<=t.box.x+t.box.w&&py>=t.box.y&&py<=t.box.y+t.box.h);
   if(item&&t){ t.ident={...item,sim:1,exact:true,unknown:false}; capture(t); }   // inside a box → paint it
-  else if(item){ bar.textContent=`✓ ${item.name} · ${verdictOf(item.states)}`; } // no box → HUD readout
+  else if(item){ bar.textContent=`✓ ${item.name} · ${verdictOf(item.states)}`;
+    if(app.consentOn && S.store)
+      maybeCapture({ box:null, barcode:text, ident:{...item, sim:1, exact:true},
+        captures:0, lastCapture:0 },
+        { video, storeId:S.store, aisle:$('aisle').value||null, consentOn:true,
+          deviceId:app.deviceId, consentTier:'open' }); }
+
   else if(t){ t.barcode=text; capture(t); }                                       // ground truth capture
   else { bar.textContent=`barcode ${text} — not in catalog`; }
 }
