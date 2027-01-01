@@ -1,12 +1,11 @@
 // scanner.js — camera → YOLOv8 detect → track → CLIP identify → allergen chips
-
 import { maybeCapture } from './capture-queue.js';
-
 
 const CFG = {
   detectMs: 250, conf: 0.35, nmsIou: 0.45, size: 640,
   minHits: 2, trackIou: 0.30, lostMs: 1200,
-  clipThresh: 0.80,       // ⚠ THE tuning knob — see kitchen test
+  clipThresh: 0.84,   // green needs top sim ≥ this (provisional — calibrate from your numbers)
+  marginGate: 0.05,   // AND top must beat 2nd-best by this gap (lookalike / false-green defense)
   retryMs: 1500,
   STORE_ID: 'REPLACE-WITH-UUID-FROM-STORES-INSERT',
 };
@@ -18,63 +17,66 @@ const profile={peanut:true,treenut:true,sesame:true,shell:true};
 const app={consentOn:false, deviceId:localStorage.getItem('cc.device')||crypto.randomUUID()};
 localStorage.setItem('cc.device',app.deviceId);
 let det=null, clip=null, catalog=null, tracks=[], nextId=1, stats={tries:0,ok:0,ms:0}, backend='?';
-// ORT-web allows only ONE run() in flight per page — serialize all inference
+
+// ORT-web allows only ONE run() in flight per page — every inference goes through this queue
 let ortQueue = Promise.resolve();
 function queuedRun(run){
   const p = ortQueue.then(run, run);
   ortQueue = p.catch(()=>{});
   return p;
 }
+
+const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const storeOk = UUID_RE.test(CFG.STORE_ID);
+
 // ---------- models ----------
 async function loadModels(){
-  const ep = (navigator.gpu)?['webgpu','wasm']:['wasm'];
+  const ep=(navigator.gpu)?['webgpu','wasm']:['wasm'];
   bar.textContent='models: detector…';
   det  = await ort.InferenceSession.create('./detector.onnx',{executionProviders:ep});
   bar.textContent='models: clip…';
   clip = await ort.InferenceSession.create('./clip_image.onnx',{executionProviders:['wasm']});
   bar.textContent='models: catalog…';
-  const r = await fetch('./catalog.json'); catalog = await r.json();
-  catalog.mat = new Float32Array(catalog.items.length*1024);
+  const r=await fetch('./catalog.json'); catalog=await r.json();
+  catalog.mat=new Float32Array(catalog.items.length*1024);
   catalog.items.forEach((it,i)=>{
     const f=new Float32Array(Uint8Array.from(atob(it.emb),c=>c.charCodeAt(0)).buffer);
     catalog.mat.set(f,i*1024);
   });
-  backend = (navigator.gpu)?'webgpu':'wasm';
+  backend=(navigator.gpu)?'webgpu+wasm':'wasm';
 }
-
 
 // ---------- camera ----------
 async function startCamera(){
-  const s = await navigator.mediaDevices.getUserMedia(
+  const s=await navigator.mediaDevices.getUserMedia(
     {video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
-  video.srcObject = s; await video.play();
+  video.srcObject=s; await video.play();
   canvas.width=video.videoWidth; canvas.height=video.videoHeight;
 }
 
 // ---------- detection ----------
-function letterbox(){ // video → 640×640 canvas, returns transform
+function letterbox(){
   const vw=video.videoWidth, vh=video.videoHeight, s=Math.min(640/vw,640/vh);
   const dw=vw*s, dh=vh*s, ox=(640-dw)/2, oy=(640-dh)/2;
   const c=document.createElement('canvas'); c.width=c.height=640;
   c.getContext('2d').drawImage(video,ox,oy,dw,dh);
-  return {c, s, ox, oy};
+  return {c,s,ox,oy};
 }
-let detBusy = false;
+let detBusy=false;
 async function detect(){
   if(detBusy || !det || !clip || video.readyState<2) return;
-  detBusy = true;
+  detBusy=true;
   try{
     const {c,s,ox,oy}=letterbox();
     const d=c.getContext('2d').getImageData(0,0,640,640).data;
     const x=new Float32Array(3*640*640);
     for(let i=0,p=0;i<d.length;i+=4,p++){ x[p]=d[i]/255; x[640*640+p]=d[i+1]/255; x[2*640*640+p]=d[i+2]/255; }
-    const out=(await det.run({images:new ort.Tensor('float32',x,[1,3,640,640])}))[det.outputNames[0]];
+    const out=(await queuedRun(()=>det.run({images:new ort.Tensor('float32',x,[1,3,640,640])})))[det.outputNames[0]];
     trackStep(decodeYolo(out,s,ox,oy));
-  } finally { detBusy = false; }
+  } finally { detBusy=false; }
 }
-
-function decodeYolo(t,s,ox,oy){ // ⚠ assumes [1,5,8400] (cx,cy,w,h,score). If your export is
-  const dim=t.dims;            //   transposed, swap the index math here.
+function decodeYolo(t,s,ox,oy){
+  const dim=t.dims;
   let D=t.data, stride=dim[2], off=(k,i)=> D[k*stride+i];
   const cands=[];
   for(let i=0;i<stride;i++){
@@ -107,33 +109,35 @@ function trackStep(boxes){
   tracks=tracks.filter(t=>now-t.lastSeen<CFG.lostMs);
 }
 
-// ---------- identification (slow loop, one at a time) ----------
-let idBusy = false;
+// ---------- identification ----------
+let idBusy=false;
 async function identify(){
-  if(idBusy || !clip) return;
-  idBusy = true;
-  const now = performance.now();
+  if(idBusy || !clip || !catalog) return;
+  idBusy=true;
+  const now=performance.now();
   try{
-    const t = tracks.find(t=>t.hits>=CFG.minHits && !t.ident && now-t.lastTry>CFG.retryMs)
+    const t=tracks.find(t=>t.hits>=CFG.minHits && !t.ident && now-t.lastTry>CFG.retryMs)
             || tracks.find(t=>t.ident?.unknown && now-t.lastTry>CFG.retryMs);
     if(!t) return;
-        bar.textContent='identifying…';
+    bar.textContent='identifying…';
     t.lastTry=now;
     const t0=performance.now();
     const e=await embedCrop(t.box);
-    let bi=-1,bv=-1;
+    let bi=-1,bv=-1,sv=-1;                       // best index, best sim, 2nd-best sim
     for(let i=0;i<catalog.items.length;i++){ let d=0;
       for(let k=0;k<1024;k++) d+=e[k]*catalog.mat[i*1024+k];
-      if(d>bv){bv=d;bi=i;} }
+      if(d>bv){ sv=bv; bv=d; bi=i; } else if(d>sv){ sv=d; } }
     stats.tries++; stats.ms=performance.now()-t0;
-    if(bv>=CFG.clipThresh){ t.ident={...catalog.items[bi], sim:bv, unknown:false}; stats.ok++;
-      capture(t); }
-    else { t.ident={unknown:true, sim:bv}; }
-    bar.textContent=`${backend} · id ${stats.ok}/${stats.tries} @ ${stats.ms|0}ms · top sim ${bv.toFixed(3)}`;
+    const margin=bv-sv;
+    // green requires BOTH: high absolute similarity AND a clear gap to the runner-up
+    if(bv>=CFG.clipThresh && margin>=CFG.marginGate){
+      t.ident={...catalog.items[bi], sim:bv, margin, unknown:false}; stats.ok++;
+      capture(t);
+    } else { t.ident={unknown:true, sim:bv}; }
+    bar.textContent=`${backend} · id ${stats.ok}/${stats.tries} @ ${stats.ms|0}ms · top ${bv.toFixed(3)} · 2nd ${sv.toFixed(3)}`;
   }catch(err){ bar.textContent='⚠ ident: '+err.message; console.warn('ident failed',err); }
-  finally { idBusy = false; }
+  finally { idBusy=false; }
 }
-
 async function embedCrop(box){
   const c=document.createElement('canvas'); c.width=c.height=224;
   c.getContext('2d').drawImage(video, box.x,box.y,box.w,box.h, 0,0,224,224);
@@ -143,34 +147,34 @@ async function embedCrop(box){
     x[p]          =(d[i]  /255-MEAN[0])/STD[0];
     x[224*224+p]  =(d[i+1]/255-MEAN[1])/STD[1];
     x[2*224*224+p]=(d[i+2]/255-MEAN[2])/STD[2]; }
-  const out=(await clip.run({[clip.inputNames[0]]:new ort.Tensor('float32',x,[1,3,224,224])}))[clip.outputNames[0]];
+  const out=(await queuedRun(()=>clip.run({[clip.inputNames[0]]:new ort.Tensor('float32',x,[1,3,224,224])})))[clip.outputNames[0]];
   const e=out.data; let n=0; for(let k=0;k<1024;k++) n+=e[k]*e[k];
-  n=Math.sqrt(n); for(let k=0;k<1024;k++) e[k]/=n; return e;   // L2 normalize
+  n=Math.sqrt(n); for(let k=0;k<1024;k++) e[k]/=n; return e;
 }
 function capture(t){
-  if(!app.consentOn) return;
+  if(!app.consentOn || !storeOk) return;
   maybeCapture(t,{video, storeId:CFG.STORE_ID, aisle:$('aisle').value||null,
     consentOn:true, deviceId:app.deviceId, consentTier:'open'});
 }
 
-// ---------- barcode (utility mode, parallel) ----------
+// ---------- barcode ----------
 let bd=null;
 if('BarcodeDetector' in window)
   bd=new BarcodeDetector({formats:['ean_13','upc_a','upc_e','ean_8']});
 async function barcodePass(){
-if(!bd || !catalog) return;
+  if(!bd || !catalog) return;
   try{ const codes=await bd.detect(video);
     for(const c of codes){
       const item=catalog.items.find(i=>i.barcode===c.rawValue);
       const px=c.cornerPoints[0].x, py=c.cornerPoints[0].y;
       const t=tracks.find(t=>px>=t.box.x&&px<=t.box.x+t.box.w&&py>=t.box.y&&py<=t.box.y+t.box.h);
       if(item&&t){ t.ident={...item,sim:1,exact:true,unknown:false}; capture(t); }
-      else if(t){ t.barcode=c.rawValue; capture(t); }   // ground truth even if not in catalog
+      else if(t){ t.barcode=c.rawValue; capture(t); }
     } }catch(e){}
 }
 
 // ---------- render ----------
-function chipColor(st){ // st = states {peanut,treenut,sesame,shellfish} values free/contains/unknown
+function chipColor(st){
   if(!st) return '#616161';
   const keys=[['peanut','peanut'],['treenut','treeNut'],['sesame','sesame'],['shell','shellfish']];
   let red=false, gray=false;
@@ -182,11 +186,9 @@ function render(){
   requestAnimationFrame(render);
   if(!video.videoWidth) return;
   ctx2d.clearRect(0,0,canvas.width,canvas.height);
-  const n=tracks.length; let greens=0;
   for(const t of tracks){
     if(t.hits<CFG.minHits) continue;
     const col=t.ident?.unknown?'#616161':chipColor(t.ident?.states);
-    if(col==='#2e7d32') greens++;
     ctx2d.strokeStyle=col; ctx2d.lineWidth=3;
     ctx2d.strokeRect(t.box.x,t.box.y,t.box.w,t.box.h);
     const label=t.ident?.exact? '✓ '+(t.ident.name||'').slice(0,22)
@@ -212,23 +214,19 @@ $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
 
 // ---------- boot ----------
 (async()=>{
-    if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
-  const state = { camera:'starting', models:'loading…' };
-  const paint = () => bar.textContent = `camera: ${state.camera} · models: ${state.models}`;
-
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+  const state={ camera:'starting', models:'loading…' };
+  const warn=storeOk?'':' · ⚠ captures off (STORE_ID not set)';
+  const paint=()=>bar.textContent=`camera: ${state.camera} · models: ${state.models}${warn}`;
   startCamera()
-    .then(() => { state.camera = 'live'; paint(); })
-    .catch(e => { state.camera = '✗ ' + e.name + ': ' + (e.message||'').slice(0,60); paint(); });
-
+    .then(()=>{ state.camera='live'; paint(); })
+    .catch(e=>{ state.camera='✗ '+e.name+': '+(e.message||'').slice(0,60); paint(); });
   loadModels()
-    .then(() => { state.models = `ready · ${catalog.items.length} SKUs · ${backend}`; paint(); })
-    .catch(e => { console.error(e); state.models = '✗ missing (404 expected until baked)'; paint(); });
-
+    .then(()=>{ state.models=`ready · ${catalog.items.length} SKUs · ${backend}`; paint(); })
+    .catch(e=>{ console.error(e); state.models='✗ '+e.message; paint(); });
   setInterval(detect, CFG.detectMs);
   setInterval(identify, 400);
   setInterval(barcodePass, 900);
   render();
   paint();
 })();
-
-
