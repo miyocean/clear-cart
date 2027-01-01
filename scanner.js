@@ -277,8 +277,8 @@ $('store').onclick=()=>{ locateStore();
   const warn=S.store?'':' · ⚠ no store selected';
   const paint=()=>bar.textContent=`camera: ${state.camera} · models: ${state.models}${warn}`;
   initStores();
-  if(navigator.onLine) flush(CFG.UPLOAD_ENDPOINT, CFG.UPLOAD_TOKEN);
-  addEventListener('online',()=>flush(CFG.UPLOAD_ENDPOINT, CFG.UPLOAD_TOKEN));
+  if(navigator.onLine) flush(CFG.UPLOAD_ENDPOINT, CFG.UPLOAD_TOKEN, CFG.ANON_KEY);
+  addEventListener('online',()=>flush(CFG.UPLOAD_ENDPOINT, CFG.UPLOAD_TOKEN, CFG.ANON_KEY));
   startCamera()
     .then(()=>{ state.camera='live'; paint(); })
     .catch(e=>{ state.camera='✗ '+e.name+': '+(e.message||'').slice(0,60); paint(); });
