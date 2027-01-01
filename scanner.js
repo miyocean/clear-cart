@@ -257,6 +257,10 @@ $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
   e.target.classList.toggle('on',app.consentOn);
   e.target.textContent=`⬆ feed dataset: ${app.consentOn?'on':'off'}`;
   if(app.consentOn && !S.store) locateStore(); };
+$('store').onclick=()=>{ locateStore();
+  const i=S.stores.findIndex(s=>s.id===S.store);
+  S.store=S.stores[(i+1)%S.stores.length].id;
+  localStorage.setItem('cc.store',S.store); paintStore(); };
 
 // ---------- boot ----------
 (async()=>{
