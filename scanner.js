@@ -18,6 +18,13 @@ const profile={peanut:true,treenut:true,sesame:true,shell:true};
 const app={consentOn:false, deviceId:localStorage.getItem('cc.device')||crypto.randomUUID()};
 localStorage.setItem('cc.device',app.deviceId);
 let det=null, clip=null, catalog=null, tracks=[], nextId=1, stats={tries:0,ok:0,ms:0}, backend='?';
+// ORT-web allows only ONE run() in flight per page — serialize all inference
+let ortQueue = Promise.resolve();
+function queuedRun(run){
+  const p = ortQueue.then(run, run);
+  ortQueue = p.catch(()=>{});
+  return p;
+}
 
 // ---------- models ----------
 async function loadModels(){
