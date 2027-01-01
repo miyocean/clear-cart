@@ -8,7 +8,7 @@ const CFG = {
   marginGate: 0.05,   // AND top must beat 2nd-best by this gap (lookalike / false-green defense)
   retryMs: 1500,
 UPLOAD_ENDPOINT: 'https://bwfjbohzrgoabqgyilxa.supabase.co/functions/v1/upload-captures',
-UPLOAD_TOKEN: 'ENoVuwaul0z4VO%iT!Tpw$7uGD*net4U!%v6Sp$oeS2NzBYaK*Dx',
+UPLOAD_TOKEN: 'pd!1oHCHqf90$nwUGD^*QHs@WLO#&YIZiVkM&m1oE$l59NQ',
 };
 const MEAN=[0.48145466,0.4578275,0.40821073], STD=[0.26862954,0.26130258,0.27577711];
 
