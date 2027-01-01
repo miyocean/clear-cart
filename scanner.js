@@ -25,7 +25,13 @@ function queuedRun(run){
   ortQueue = p.catch(()=>{});
   return p;
 }
-
+// ORT-web allows only ONE run() in flight per page — serialize all inference
+let ortQueue = Promise.resolve();
+function queuedRun(run){
+  const p = ortQueue.then(run, run);
+  ortQueue = p.catch(()=>{});
+  return p;
+}
 // ---------- models ----------
 async function loadModels(){
   const ep = (navigator.gpu)?['webgpu','wasm']:['wasm'];
@@ -62,7 +68,7 @@ function letterbox(){ // video → 640×640 canvas, returns transform
 }
 let detBusy = false;
 async function detect(){
-  if(detBusy || !det || video.readyState<2) return;
+  if(detBusy || !det || !clip || video.readyState<2) return;
   detBusy = true;
   try{
     const {c,s,ox,oy}=letterbox();
