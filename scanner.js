@@ -121,7 +121,7 @@ async function identify(){
       capture(t); }
     else { t.ident={unknown:true, sim:bv}; }
     bar.textContent=`${backend} · id ${stats.ok}/${stats.tries} @ ${stats.ms|0}ms · top sim ${bv.toFixed(3)}`;
-  }catch(err){ console.warn('ident failed',err); }
+  }catch(err){ bar.textContent='⚠ ident: '+err.message; console.warn('ident failed',err); }
   finally { idBusy = false; }
 }
 
