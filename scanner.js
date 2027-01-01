@@ -261,8 +261,11 @@ $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
 (async()=>{
   if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
   const state={ camera:'starting', models:'loading…' };
-  const warn=storeOk?'':' · ⚠ captures off (STORE_ID not set)';
+  const warn=S.store?'':' · ⚠ no store selected';
   const paint=()=>bar.textContent=`camera: ${state.camera} · models: ${state.models}${warn}`;
+  initStores();
+  if(navigator.onLine) flush(CFG.UPLOAD_ENDPOINT, CFG.UPLOAD_TOKEN);
+  addEventListener('online',()=>flush(CFG.UPLOAD_ENDPOINT, CFG.UPLOAD_TOKEN));
   startCamera()
     .then(()=>{ state.camera='live'; paint(); })
     .catch(e=>{ state.camera='✗ '+e.name+': '+(e.message||'').slice(0,60); paint(); });
@@ -274,4 +277,5 @@ $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
   render();
   paint();
 })();
+
 
