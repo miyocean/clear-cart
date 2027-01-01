@@ -206,6 +206,8 @@ function roundRect(x,y,w,h,r){ ctx2d.beginPath(); ctx2d.moveTo(x+r,y);
   ctx2d.arcTo(x,y+h,x,y,r); ctx2d.arcTo(x,y,x+w,y,r); ctx2d.closePath(); }
 
 // ---------- UI ----------
+$('aisle').insertAdjacentHTML('afterend',
+  `<span class="pill" style="opacity:.7">BD: ${('BarcodeDetector' in window)}</span>`);
 for(const a of ['peanut','treenut','sesame','shell']){
   $('a_'+a).onclick=e=>{ profile[a]=!profile[a]; e.target.classList.toggle('on',profile[a]); }; }
 $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
