@@ -99,14 +99,17 @@ function trackStep(boxes){
 }
 
 // ---------- identification (slow loop, one at a time) ----------
+let idBusy = false;
 async function identify(){
-  const now=performance.now();
-  const t=tracks.find(t=>t.hits>=CFG.minHits && !t.ident && now-t.lastTry>CFG.retryMs)
-         || tracks.find(t=>t.ident?.unknown && now-t.lastTry>CFG.retryMs);
-  if(!t || !clip) return;
-  t.lastTry=now;
-  const t0=performance.now();
+  if(idBusy || !clip) return;
+  idBusy = true;
+  const now = performance.now();
   try{
+    const t = tracks.find(t=>t.hits>=CFG.minHits && !t.ident && now-t.lastTry>CFG.retryMs)
+            || tracks.find(t=>t.ident?.unknown && now-t.lastTry>CFG.retryMs);
+    if(!t) return;
+    t.lastTry=now;
+    const t0=performance.now();
     const e=await embedCrop(t.box);
     let bi=-1,bv=-1;
     for(let i=0;i<catalog.items.length;i++){ let d=0;
@@ -118,7 +121,9 @@ async function identify(){
     else { t.ident={unknown:true, sim:bv}; }
     bar.textContent=`${backend} · id ${stats.ok}/${stats.tries} @ ${stats.ms|0}ms · top sim ${bv.toFixed(3)}`;
   }catch(err){ console.warn('ident failed',err); }
+  finally { idBusy = false; }
 }
+
 async function embedCrop(box){
   const c=document.createElement('canvas'); c.width=c.height=224;
   c.getContext('2d').drawImage(video, box.x,box.y,box.w,box.h, 0,0,224,224);
