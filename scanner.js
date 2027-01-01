@@ -23,7 +23,7 @@ let det=null, clip=null, catalog=null, tracks=[], nextId=1, stats={tries:0,ok:0,
 async function loadModels(){
   const ep = (navigator.gpu)?['webgpu','wasm']:['wasm'];
   det  = await ort.InferenceSession.create('./detector.onnx',{executionProviders:ep});
-clip = await ort.InferenceSession.create('./clip_image.onnx');
+clip = await ort.InferenceSession.create('./clip_image.onnx',{executionProviders:['wasm']});
   backend = det.inputNames.length? (navigator.gpu?'webgpu':'wasm') : '?';
   const r = await fetch('./catalog.json'); catalog = await r.json();
   // unpack embeddings → one big Float32 matrix (all L2-normalized at bake time)
