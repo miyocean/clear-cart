@@ -247,11 +247,10 @@ $('consent').onclick=e=>{ app.consentOn=!app.consentOn;
     .then(()=>{ state.camera='live'; paint(); })
     .catch(e=>{ state.camera='✗ '+e.name+': '+(e.message||'').slice(0,60); paint(); });
   loadModels()
-    .then(()=>{ state.models=`ready · ${catalog.items.length} SKUs · ${backend}`; paint(); })
+    .then(()=>{ state.models=`ready · ${catalog.items.length} SKUs · ${backend}`; paint(); startBarcode(); })
     .catch(e=>{ console.error(e); state.models='✗ '+e.message; paint(); });
   setInterval(detect, CFG.detectMs);
   setInterval(identify, 400);
-  setInterval(barcodePass, 900);
   render();
   paint();
 })();
