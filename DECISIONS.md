@@ -33,5 +33,24 @@ Format: decision — why — revisit when.
 16. INSTACART SHOPPERS DEMOTED from supply workforce to potential licensing CUSTOMER — coverage for launch geography comes from community passive
     capture + OFF backfill; nationwide coverage mechanisms are operational choices funded by licensing revenue; revisit if launch-geography
     coverage lags.
+17. ODbL SEPARATION — open-tier data (ODbL-bound: OFF-derived records, open-consent captures) may never enter licensed products except under ODbL
+    terms; commercial-tier captures and the verification layer are stored with distinct provenance from day one (separate consent_tier paths,
+    provenance fields, written governance rule). Rationale: mixing tiers arguably ODbL-contaminates the whole derived database — unlicensable.
+    Costs nothing now; impossible to reconstruct retroactively. Revisit: only with legal counsel at first revenue conversation.
 
+18. NO STATUS INFLUENCE, EVER — manufacturers may buy analytics (their shelf presence, gray-rate among their SKUs) and may receive
+    notifications ("your product renders gray; the fix is contributing data to OFF"), but NEVER status, verification, expedited review, or
+    any input into any chip color. Money never touches a determination. This is the Yuka trap, named and refused in advance. Rationale: the
+    trust asset IS the product; the first revenue conversation must happen inside a rule written before anyone was desperate. Revisit: never.
+
+19. MEASURE CONSENT OPT-IN EARLY — the commercial-consent opt-in rate is the falsifiable input to the licensing thesis (viability assessment
+    assumed ≥ ~20% is workable). Instrument the consent screen from the first real users; record opt-in/decline counts; publish the number in
+    project updates. If opt-in lands materially below ~20%, inventory item 1 (commercial captures) is dead and the assessment is revised,
+    not rationalized. Rationale: an assumption without a measurement plan is marketing; this one gets a number attached at first opportunity.
+    
+21. AISLE STRUCTURE IS DERIVED, NOT LABELED — store maps are product co-location clusters inferred from capture sequences (pHash chains,
+    co-occurrence graphs, per store); they re-derive on every walk, so a store that turns the cereal aisle into the snack aisle breaks nothing.
+    Cluster display names ("granola bay") are captions, never keys. The manual aisle picker is cold-start scaffolding: it seeds the first
+    clusters per store and retires once cluster coverage is sufficient. Capture provenance records its source (picker | cluster | none) via
+    aisle_source — the training data stays honest as the system learns to locate itself. Rationale: label-first maps rot; geometry doesn't.
 
