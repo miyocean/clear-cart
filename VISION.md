@@ -37,7 +37,7 @@ This is what the false-green rule is *for*. Fear is only replaced by joy if gree
 
 ## Launch strategy (summary)
 
-Seattle natural-grocer wedge: PCC (10+ stores, 125k members) first, View Ridge as the covered-store experience; Town & Country and Whole Foods as transfer proof. Concentrated launch so first-run users hit covered stores — the promise must match the first thirty seconds. Instacart shoppers (~600k nationally) are the coverage workforce: mapping stores is their income side-quest. Coverage transparency on first run: the app always says what's mapped.
+Seattle natural-grocer wedge: PCC (10+ stores, 125k members) first, View Ridge as the covered-store experience; Town & Country and Whole Foods as transfer proof. Concentrated launch so first-run users hit covered stores — the promise must match the first thirty seconds. Coverage transparency on first run: the app always says what's mapped.
 
 ## The flywheels
 1. Allergy families scan → captures feed the dataset → next family's scan is better. Free forever, by design.
