@@ -1,0 +1,12 @@
+# Provisional SKUs — pending verification (do not bake; no verified barcode/image)
+- Purely Elizabeth Chocolate Hazelnut Granola — treeNut: contains (name-evident); no OFF entry
+- Love Crunch Honey Almond Granola — treeNut: contains (name-evident); no OFF entry
+- Bob's Red Mill Coconut Granola — treeNut: contains (coconut, per default config); unverified barcode
+- Camano Crunch Maple Pecan Granola — treeNut: contains (name-evident); absent from OFF (local brand)
+- Food for Life Ezekiel Almond Sprouted Granola — treeNut: contains (name-evident); unverified
+- Nature's Path Flax Plus Maple Pecan — treeNut: contains (name-evident); unverified
+- Simple Mills Almond Flour Pancake Mix — treeNut: contains (product line); unverified
+- Simple Mills Banana Muffin Mix — treeNut: contains (product line); unverified
+- Simple Mills Artisan Bread Mix — treeNut: contains (product line); unverified
+- Bob's Red Mill Cinnamon Swirl Coffee Cake Mix — states unknown; no usable OFF entry
+- Bob's Red Mill Stone Ground Whole Wheat Flour — states unknown; unverified
