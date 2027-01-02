@@ -1,5 +1,5 @@
 // sw.js — offline shell. Bump CACHE version when you replace a model file.
-const CACHE = 'clearcart-v2';
+const CACHE = 'clearcart-v3';
 const ASSETS = ['./','./scanner.html','./scanner.js','./capture-queue.js',
                 './detector.onnx','./clip_image.onnx','./catalog.json'];
 
