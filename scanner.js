@@ -133,7 +133,7 @@ async function identify(){
     if(bv>=CFG.clipThresh && margin>=CFG.marginGate){
       t.ident={...catalog.items[bi], sim:bv, margin, unknown:false}; stats.ok++;
       capture(t);
-    else { t.ident={unknown:true, sim:bv}; if(!t.captures) capture(t); }
+    } else { t.ident={unknown:true, sim:bv}; if(!t.captures) capture(t); }
     bar.textContent=`${backend} · id ${stats.ok}/${stats.tries} @ ${stats.ms|0}ms · top ${bv.toFixed(3)} · 2nd ${sv.toFixed(3)}`;
   }catch(err){ bar.textContent='⚠ ident: '+err.message; console.warn('ident failed',err); }
   finally { idBusy=false; }
