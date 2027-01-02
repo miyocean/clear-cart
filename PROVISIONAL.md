@@ -10,4 +10,3 @@
 - Simple Mills Artisan Bread Mix — treeNut: contains (product line); unverified
 - Bob's Red Mill Cinnamon Swirl Coffee Cake Mix — states unknown; no usable OFF entry
 - Bob's Red Mill Stone Ground Whole Wheat Flour — states unknown; unverified
-- Bob's Red Mill Gluten Free Cornbread Mix — real barcode 039978114617 (retailer-verified), absent from OFF; states unverified at the desk. Resolve at PCC: scan barcode + photograph label → bake as source: label-photo.
