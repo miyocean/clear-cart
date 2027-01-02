@@ -21,10 +21,9 @@ THE ACCEPTANCE TEST: a first-time user pans the granola bay at PCC View Ridge an
 Every grocery trip, an allergy family runs the same loop: read the label, find the danger, put it back. The shelf is a list of forbidden things. The parent becomes a full-time threat scanner, and the child learns that food — the thing everyone else browses with delight — is a hazard to be checked.
 
 ClearCart inverts the polarity. The camera doesn't hunt for danger; it hunts for what's safe. Green means verified free of your allergens: welcome. The shelf stops being a wall of no's and becomes what it is for everyone else — a menu. A parent once driven by fear can share in the joy of discovery: "look — you can have that one." A child can point the phone themselves, find a green box, and ask to try something new
-instead of assuming the answer is no.
+instead of assuming the answer is no. And it happens in the open, in the aisle: other shoppers witness a child discover something they thought they couldn't have. No advertisement can do what that moment does.
 
 This is what the false-green rule is *for*. Fear is only replaced by joy if green is real. Every invariant in this project — gray never guesses, photos identify while verified records decide, money never influences a determination — exists to make the green trustworthy enough to relax in front of a shelf. The mission is not just safe food. It's the feeling of safety.
-
 
 ## Non-negotiable principles
 
